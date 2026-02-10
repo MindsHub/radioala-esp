@@ -1,0 +1,110 @@
+[package]
+edition      = "2024"
+name         = "radioala"
+rust-version = "1.86"
+version      = "0.2.0"
+
+
+[dependencies]
+esp-hal = { version = "~1.0", features = ["defmt", "esp32", "unstable"] }
+
+esp-rtos = { version = "0.2.0", features = [
+  "defmt",
+  "embassy",
+  "esp-alloc",
+  "esp32",
+] }
+
+defmt = "1.0.1"
+esp-bootloader-esp-idf = { version = "0.4.0", features = ["defmt", "esp32"] }
+
+embassy-executor = { version = "0.9.1", features = ["defmt"] }
+embassy-time     = { version = "0.5.0", features = ["defmt"] }
+esp-alloc        = { version = "0.9.0", features = ["defmt"] }
+esp-println      = { version = "0.16.1", features = ["defmt-espflash", "esp32"] }
+
+critical-section = "1.2.0"
+static_cell      = "2.1.1"
+
+embassy-net = { version = "0.7.0", features = [
+  "defmt",
+  "dhcpv4",
+  "tcp",
+  "medium-ip",
+  "dns"
+] }
+embedded-io = { version = "0.6.1", features = ["defmt-03"] }
+embedded-io-async = { version = "0.6.1", features = ["defmt-03"] }
+
+smoltcp = { version = "0.12.0", default-features = false, features = [
+  "defmt",
+  "medium-ethernet",
+  "multicast",
+  "proto-dhcpv4",
+  "proto-dns",
+  "proto-ipv4",
+  "socket-dns",
+  "socket-icmp",
+  "socket-raw",
+  "socket-tcp",
+  "socket-udp",
+] }
+nanomp3 = "0.1.1"
+embassy-sync = { version = "0.7.2", features = ["defmt"]}
+embassy-net-ppp = {version="0.2.1", features = ["defmt"], optional = true}
+embedded-io-adapters = { version = "0.6" }
+heapless = "0.8"
+embedded-nal-async = "0.8.0"
+esp32 = "=0.39.0"
+esp-sync = {version="0.1", features=["esp32"]}
+bbqueue = "0.5.0"
+#const_format = "0.2.35"
+reqwless = {version="0.13.0", default-features = false, features = []}
+#esp-mbedtls = { git = "https://github.com/esp-rs/esp-mbedtls.git",  features = ["esp32"] }
+embassy-futures = "0.1.2"
+esp-radio = {version = "0.17.0", optional = true, features = ["wifi", "unstable"]}
+log = {version="0.4.29", features = ["release_max_level_off"] }
+#esp-backtrace = {version = "0.18.1", features = ["esp32"] }
+#embedded-tls = {version = "0.18.0", default-features = false }
+
+[profile.dev]
+# Rust debug is too slow.
+# For debug builds always builds with some optimization
+opt-level = "s"
+
+[profile.release]
+codegen-units    = 1     # LLVM can perform better optimizations using a single thread
+debug            = 2
+debug-assertions = false
+incremental      = false
+lto              = 'fat'
+opt-level        = 's'
+overflow-checks  = false
+
+
+[patch.crates-io]
+
+
+[[bin]]
+name = "radio_ppp"
+required-features = ["ppp-modem"]
+
+[[bin]]
+name = "radio_wifi"
+required-features = ["esp-wifi"]
+
+[[bin]]
+name = "wifi_test"
+required-features = ["esp-wifi"]
+
+[features]
+default=["esp32"]
+#default = ["esp32", "esp-wifi", "ppp-modem"]
+ppp-modem = ["dep:embassy-net-ppp"]
+esp-wifi = ["esp-radio", "esp-rtos/esp-radio"]
+esp32 = [
+    "esp-bootloader-esp-idf/esp32",
+    "esp-rtos/esp32",
+    "esp-hal/esp32",
+    "esp-radio?/esp32",
+]
