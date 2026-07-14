@@ -59,7 +59,7 @@ pub fn extract_header(headers: HeaderIterator) -> Option<StreamInfo> {
         bit_rate,
     })
 }
-
+use embedded_io_async_07::Read;
 pub async fn tcp_handler_high_priority<const SIZE: usize>(
     stack: Stack<'static>,
     mut writer: CircularBufferProducer<'static, SIZE>,

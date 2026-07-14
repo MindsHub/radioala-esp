@@ -1,6 +1,5 @@
 #![no_std]
 #![no_main]
-#![feature(impl_trait_in_assoc_type)]
 
 use radioalaesp32::prelude::*;
 include!("../config.rs");
@@ -14,19 +13,18 @@ static TCP_CLIENT_STATE: StaticCell<TcpClientState<1, 1500, 4096>> = StaticCell:
 static HEADER_BUF: StaticCell<[u8; 1024]> = StaticCell::new();
 
 esp_bootloader_esp_idf::esp_app_desc!();
-
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     let config = HALConfig::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
     let (writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
-
+    let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
     let timer0 = TimerGroup::new(peripherals.TIMG0);
-    esp_rtos::start(timer0.timer0);
+    esp_rtos::start(timer0.timer0, sw_int.software_interrupt0);
     Timer::after_millis(100).await;
     info!("Embassy initialized!");
 
-    let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
+    
 
     // Peripherals for second core (audio) - I2S will be initialized on second core
     let to_second_core = (
@@ -55,21 +53,20 @@ async fn main(spawner: Spawner) {
 
     esp_rtos::start_second_core(
         peripherals.CPU_CTRL,
-        sw_int.software_interrupt0,
         sw_int.software_interrupt1,
         app_core_stack,
         move || {
             static EXECUTOR: StaticCell<Executor> = StaticCell::new();
             let executor = EXECUTOR.init(Executor::new());
             executor.run(|spawner| {
-                spawner.must_spawn(audio_main(
+                spawner.spawn(audio_main(
                     to_second_core.0,
                     to_second_core.1,
                     to_second_core.2,
                     to_second_core.3,
                     to_second_core.4,
                     to_second_core.5,
-                ));
+                ).unwrap());
             });
         },
     );
@@ -102,25 +99,31 @@ async fn main(spawner: Spawner) {
     );
 
     info!("spawning network tasks on main core");
-    spawner.spawn(net_task(net_runner)).unwrap();
+    spawner.spawn(net_task(net_runner).unwrap());
     spawner
-        .spawn(ppp_runner_task(stack, runner, modem))
-        .unwrap();
+        .spawn(ppp_runner_task(stack, runner, modem).unwrap());
     info!("network tasks spawned");
 
     stack.wait_link_up().await;
     info!("PPP link up!");
     stack.wait_config_up().await;
-    info!("PPP config up!");
-
+    let config = stack.config_v4().unwrap();
+    info!("PPP config: {:?}", config);
     let dns_socket = DnsSocket::new(stack);
     let tcp_state = TCP_CLIENT_STATE.init(TcpClientState::new());
     let client = TcpClient::new(stack, tcp_state);
     let mut http_client = reqwless::client::HttpClient::new(&client, &dns_socket);
 
     info!("Making request to {}", HOST);
-
-    let mut s = http_client.request(GET, HOST).await.unwrap();
+    let mut s = match http_client.request(GET, HOST).await {
+        Ok(s) => s,
+        Err(e) => {
+            info!("{:?}", e);
+            Timer::after_millis(1000).await;
+            panic!("Failed to make request to {}", HOST);
+        }
+    
+    };
 
     let header_buf = HEADER_BUF.init([0; 1024]);
     let e = s.send(header_buf).await.unwrap();
@@ -187,18 +190,7 @@ async fn ppp_runner_task(
             return;
         };
         info!("PPP provided IP: {:?}", addr);
-        let mut dns_servers = Vec::<Ipv4Addr, 3>::new();
-        for s in ipv4.dns_servers.iter().flatten() {
-            info!("DNS server: {:?}", s);
-            let _ = dns_servers.push(*s);
-        }
-        let config = ConfigV4::Static(StaticConfigV4 {
-            address: Ipv4Cidr::new(addr, 0),
-            gateway: None,
-            dns_servers,
-        });
-        stack.set_config_v4(config);
-        info!("=== IPv4 config set! ===");
+        // don't do much, it is possible to analyze DNS and more, but it is better to use the provided ones.
     };
     let result = runner.run(modem, cfg, on_ipv4).await;
 

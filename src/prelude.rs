@@ -16,8 +16,12 @@ pub(crate) mod imports {
     pub use esp_println::println;
     pub use nanomp3::{Decoder, FrameInfo, MAX_SAMPLES_PER_FRAME};
     pub use reqwless::response::HeaderIterator;
+    
 }
 mod reexports {
+    pub use embedded_io_async_07::{Read, BufRead, Write};
+    pub use embedded_io_07::ErrorType;
+    pub use core::fmt::Write as _;
     pub use bbqueue::{
         BBBuffer as CircularBuffer, Consumer as CircularBufferConsumer,
         GrantR as CircularBufferGrantR, GrantW as CircularBufferGrantW,
@@ -36,7 +40,6 @@ mod reexports {
     pub use embassy_net::{ConfigV4, Ipv4Cidr, Stack, StackResources};
     pub use embassy_sync::once_lock::OnceLock;
     pub use embassy_time::{Duration, Timer, with_timeout};
-    pub use embedded_io_async::Read;
     pub use esp_hal::Config as HALConfig;
     pub use esp_hal::clock::CpuClock;
     pub use esp_hal::gpio::Pin;
@@ -65,7 +68,6 @@ mod ppp_imports {
         Config as PPPConfig, Device as PPPDevice, Ipv4Status, Runner as PPPRunner, State,
         new as new_PPP_driver,
     };
-    pub use embedded_io_async::{BufRead, Write};
     pub use esp_hal::{
         gpio::{Level, Output, OutputConfig},
         uart::{Config as UartConfig, RxConfig, Uart},

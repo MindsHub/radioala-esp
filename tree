@@ -1,0 +1,441 @@
+radioalaesp32 v0.2.0 (/data/hobby/Mindshub/radioalaesp32)
+├── bbqueue v0.5.1
+├── critical-section v1.2.0
+├── defmt v1.1.1
+│   ├── bitflags v1.3.2
+│   └── defmt-macros v1.1.1 (proc-macro)
+│       ├── defmt-parser v1.0.0
+│       │   └── thiserror v2.0.18
+│       │       └── thiserror-impl v2.0.18 (proc-macro)
+│       │           ├── proc-macro2 v1.0.106
+│       │           │   └── unicode-ident v1.0.24
+│       │           ├── quote v1.0.46
+│       │           │   └── proc-macro2 v1.0.106 (*)
+│       │           └── syn v2.0.118
+│       │               ├── proc-macro2 v1.0.106 (*)
+│       │               ├── quote v1.0.46 (*)
+│       │               └── unicode-ident v1.0.24
+│       ├── proc-macro2 v1.0.106 (*)
+│       ├── quote v1.0.46 (*)
+│       └── syn v2.0.118 (*)
+├── embassy-executor v0.10.0
+│   ├── cordyceps v0.3.4
+│   ├── critical-section v1.2.0
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro)
+│   │   └── litrs v1.0.0
+│   ├── embassy-executor-macros v0.8.0 (proc-macro)
+│   │   ├── darling v0.20.11
+│   │   │   ├── darling_core v0.20.11
+│   │   │   │   ├── fnv v1.0.7
+│   │   │   │   ├── ident_case v1.0.1
+│   │   │   │   ├── proc-macro2 v1.0.106 (*)
+│   │   │   │   ├── quote v1.0.46 (*)
+│   │   │   │   ├── strsim v0.11.1
+│   │   │   │   └── syn v2.0.118 (*)
+│   │   │   └── darling_macro v0.20.11 (proc-macro)
+│   │   │       ├── darling_core v0.20.11 (*)
+│   │   │       ├── quote v1.0.46 (*)
+│   │   │       └── syn v2.0.118 (*)
+│   │   ├── proc-macro2 v1.0.106 (*)
+│   │   ├── quote v1.0.46 (*)
+│   │   └── syn v2.0.118 (*)
+│   └── embassy-executor-timer-queue v0.1.0
+├── embassy-futures v0.1.2
+│   └── defmt v1.1.1 (*)
+├── embassy-net v0.9.1
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── embassy-net-driver v0.2.0
+│   │   └── defmt v0.3.100
+│   │       └── defmt v1.1.1 (*)
+│   ├── embassy-sync v0.8.0
+│   │   ├── cfg-if v1.0.4
+│   │   ├── critical-section v1.2.0
+│   │   ├── defmt v1.1.1 (*)
+│   │   ├── embedded-io-async v0.7.0
+│   │   │   ├── defmt v1.1.1 (*)
+│   │   │   └── embedded-io v0.7.1
+│   │   │       └── defmt v1.1.1 (*)
+│   │   ├── futures-core v0.3.32
+│   │   ├── futures-sink v0.3.32
+│   │   └── heapless v0.9.1
+│   │       ├── defmt v1.1.1 (*)
+│   │       ├── hash32 v0.3.1
+│   │       │   └── byteorder v1.5.0
+│   │       └── stable_deref_trait v1.2.1
+│   ├── embassy-time v0.5.1
+│   │   ├── cfg-if v1.0.4
+│   │   ├── critical-section v1.2.0
+│   │   ├── defmt v1.1.1 (*)
+│   │   ├── document-features v0.2.12 (proc-macro) (*)
+│   │   ├── embassy-time-driver v0.2.2
+│   │   │   └── document-features v0.2.12 (proc-macro) (*)
+│   │   ├── embedded-hal v0.2.7
+│   │   │   ├── nb v0.1.3
+│   │   │   │   └── nb v1.1.0
+│   │   │   └── void v1.0.2
+│   │   ├── embedded-hal v1.0.0
+│   │   ├── embedded-hal-async v1.0.0
+│   │   │   └── embedded-hal v1.0.0
+│   │   └── futures-core v0.3.32
+│   ├── embedded-io-async v0.7.0 (*)
+│   ├── embedded-nal-async v0.9.0
+│   │   ├── embedded-io-async v0.7.0 (*)
+│   │   └── embedded-nal v0.9.0
+│   │       └── nb v1.1.0
+│   ├── heapless v0.9.1 (*)
+│   ├── managed v0.8.0
+│   └── smoltcp v0.13.1
+│       ├── bitflags v1.3.2
+│       ├── byteorder v1.5.0
+│       ├── cfg-if v1.0.4
+│       ├── defmt v0.3.100 (*)
+│       ├── heapless v0.9.1 (*)
+│       └── managed v0.8.0
+├── embassy-sync v0.8.0 (*)
+├── embassy-time v0.5.1 (*)
+├── embedded-io v0.7.1 (*)
+├── embedded-io-adapters v0.7.0
+│   └── embedded-io v0.7.1 (*)
+├── embedded-io-async v0.7.0 (*)
+├── embedded-nal-async v0.9.0 (*)
+├── esp-alloc v0.10.0
+│   ├── allocator-api2 v0.3.1
+│   ├── cfg-if v1.0.4
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── enumset v1.1.13
+│   │   ├── defmt v1.1.1 (*)
+│   │   └── enumset_derive v0.15.0 (proc-macro)
+│   │       ├── darling v0.21.3
+│   │       │   ├── darling_core v0.21.3
+│   │       │   │   ├── fnv v1.0.7
+│   │       │   │   ├── ident_case v1.0.1
+│   │       │   │   ├── proc-macro2 v1.0.106 (*)
+│   │       │   │   ├── quote v1.0.46 (*)
+│   │       │   │   └── syn v2.0.118 (*)
+│   │       │   └── darling_macro v0.21.3 (proc-macro)
+│   │       │       ├── darling_core v0.21.3 (*)
+│   │       │       ├── quote v1.0.46 (*)
+│   │       │       └── syn v2.0.118 (*)
+│   │       ├── proc-macro2 v1.0.106 (*)
+│   │       ├── quote v1.0.46 (*)
+│   │       └── syn v2.0.118 (*)
+│   ├── esp-sync v0.2.1
+│   │   ├── cfg-if v1.0.4
+│   │   ├── defmt v1.1.1 (*)
+│   │   ├── document-features v0.2.12 (proc-macro) (*)
+│   │   ├── embassy-sync v0.6.2
+│   │   │   ├── cfg-if v1.0.4
+│   │   │   ├── critical-section v1.2.0
+│   │   │   ├── embedded-io-async v0.6.1
+│   │   │   │   ├── defmt v0.3.100 (*)
+│   │   │   │   └── embedded-io v0.6.1
+│   │   │   │       └── defmt v0.3.100 (*)
+│   │   │   ├── futures-sink v0.3.32
+│   │   │   ├── futures-util v0.3.32
+│   │   │   │   ├── futures-core v0.3.32
+│   │   │   │   ├── futures-task v0.3.32
+│   │   │   │   └── pin-project-lite v0.2.17
+│   │   │   └── heapless v0.8.0
+│   │   │       ├── hash32 v0.3.1 (*)
+│   │   │       └── stable_deref_trait v1.2.1
+│   │   ├── embassy-sync v0.7.2
+│   │   │   ├── cfg-if v1.0.4
+│   │   │   ├── critical-section v1.2.0
+│   │   │   ├── embedded-io-async v0.6.1 (*)
+│   │   │   ├── futures-core v0.3.32
+│   │   │   ├── futures-sink v0.3.32
+│   │   │   └── heapless v0.8.0 (*)
+│   │   ├── embassy-sync v0.8.0 (*)
+│   │   ├── esp-metadata-generated v0.4.0
+│   │   └── xtensa-lx v0.13.0
+│   │       └── critical-section v1.2.0
+│   │   [build-dependencies]
+│   │   └── esp-metadata-generated v0.4.0
+│   ├── linked_list_allocator v0.10.6
+│   └── rlsf v0.2.2
+│       ├── cfg-if v1.0.4
+│       ├── const-default v1.0.0
+│       ├── rustversion v1.0.23 (proc-macro)
+│       └── svgbobdoc v0.3.0 (proc-macro)
+│           ├── base64 v0.13.1
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.46 (*)
+│           ├── syn v1.0.109
+│           │   ├── proc-macro2 v1.0.106 (*)
+│           │   ├── quote v1.0.46 (*)
+│           │   └── unicode-ident v1.0.24
+│           └── unicode-width v0.1.14
+│   [build-dependencies]
+│   └── esp-config v0.7.0
+│       ├── document-features v0.2.12 (proc-macro) (*)
+│       ├── esp-metadata-generated v0.4.0
+│       ├── serde v1.0.228
+│       │   ├── serde_core v1.0.228
+│       │   └── serde_derive v1.0.228 (proc-macro)
+│       │       ├── proc-macro2 v1.0.106 (*)
+│       │       ├── quote v1.0.46 (*)
+│       │       └── syn v2.0.118 (*)
+│       ├── serde_yaml v0.9.34+deprecated
+│       │   ├── indexmap v2.14.0
+│       │   │   ├── equivalent v1.0.2
+│       │   │   └── hashbrown v0.17.1
+│       │   ├── itoa v1.0.18
+│       │   ├── ryu v1.0.23
+│       │   ├── serde v1.0.228 (*)
+│       │   └── unsafe-libyaml v0.2.11
+│       └── somni-expr v0.2.0
+│           └── somni-parser v0.2.2
+├── esp-bootloader-esp-idf v0.5.0
+│   ├── cfg-if v1.0.4
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── embedded-storage v0.3.1
+│   ├── esp-config v0.7.0
+│   │   └── document-features v0.2.12 (proc-macro) (*)
+│   ├── esp-hal-procmacros v0.22.0 (proc-macro)
+│   │   ├── document-features v0.2.12 (proc-macro) (*)
+│   │   ├── proc-macro-crate v3.5.0
+│   │   │   └── toml_edit v0.25.12+spec-1.1.0
+│   │   │       ├── indexmap v2.14.0 (*)
+│   │   │       ├── toml_datetime v1.1.1+spec-1.1.0
+│   │   │       ├── toml_parser v1.1.2+spec-1.1.0
+│   │   │       │   └── winnow v1.0.3
+│   │   │       └── winnow v1.0.3
+│   │   ├── proc-macro2 v1.0.106 (*)
+│   │   ├── quote v1.0.46 (*)
+│   │   ├── syn v2.0.118 (*)
+│   │   └── termcolor v1.4.1
+│   ├── esp-metadata-generated v0.4.0
+│   ├── esp-rom-sys v0.1.4
+│   │   ├── cfg-if v1.0.4
+│   │   ├── document-features v0.2.12 (proc-macro) (*)
+│   │   └── esp32 v0.40.2
+│   │       ├── defmt v1.1.1 (*)
+│   │       └── vcell v0.1.3
+│   │   [build-dependencies]
+│   │   └── esp-metadata-generated v0.4.0
+│   └── strum v0.27.2
+│       └── strum_macros v0.27.2 (proc-macro)
+│           ├── heck v0.5.0
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.46 (*)
+│           └── syn v2.0.118 (*)
+│   [build-dependencies]
+│   ├── esp-config v0.7.0 (*)
+│   ├── esp-metadata-generated v0.4.0
+│   └── jiff v0.2.32
+├── esp-hal v1.1.1
+│   ├── bitfield v0.19.4
+│   │   └── bitfield-macros v0.19.4 (proc-macro)
+│   │       ├── proc-macro2 v1.0.106 (*)
+│   │       ├── quote v1.0.46 (*)
+│   │       └── syn v2.0.118 (*)
+│   ├── bitflags v2.13.0
+│   ├── bytemuck v1.25.0
+│   ├── cfg-if v1.0.4
+│   ├── critical-section v1.2.0
+│   ├── defmt v1.1.1 (*)
+│   ├── delegate v0.13.5 (proc-macro)
+│   │   ├── proc-macro2 v1.0.106 (*)
+│   │   ├── quote v1.0.46 (*)
+│   │   └── syn v2.0.118 (*)
+│   ├── digest v0.10.7
+│   │   ├── block-buffer v0.10.4
+│   │   │   └── generic-array v0.14.9
+│   │   │       ├── typenum v1.20.1
+│   │   │       └── zeroize v1.9.0
+│   │   │       [build-dependencies]
+│   │   │       └── version_check v0.9.5
+│   │   ├── const-oid v0.9.6
+│   │   ├── crypto-common v0.1.6
+│   │   │   ├── generic-array v0.14.9 (*)
+│   │   │   └── typenum v1.20.1
+│   │   └── subtle v2.6.1
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── embassy-embedded-hal v0.6.0
+│   │   ├── embassy-futures v0.1.2 (*)
+│   │   ├── embassy-hal-internal v0.4.0
+│   │   │   └── num-traits v0.2.19
+│   │   │       [build-dependencies]
+│   │   │       └── autocfg v1.5.1
+│   │   ├── embassy-sync v0.8.0 (*)
+│   │   ├── embedded-hal v0.2.7 (*)
+│   │   ├── embedded-hal v1.0.0
+│   │   ├── embedded-hal-async v1.0.0 (*)
+│   │   ├── embedded-storage v0.3.1
+│   │   ├── embedded-storage-async v0.4.1
+│   │   │   └── embedded-storage v0.3.1
+│   │   └── nb v1.1.0
+│   ├── embassy-futures v0.1.2 (*)
+│   ├── embassy-sync v0.8.0 (*)
+│   ├── embedded-can v0.4.1
+│   │   └── nb v1.1.0
+│   ├── embedded-hal v1.0.0
+│   ├── embedded-hal-async v1.0.0 (*)
+│   ├── embedded-io v0.6.1 (*)
+│   ├── embedded-io v0.7.1 (*)
+│   ├── embedded-io-async v0.6.1 (*)
+│   ├── embedded-io-async v0.7.0 (*)
+│   ├── enumset v1.1.13 (*)
+│   ├── esp-config v0.7.0 (*)
+│   ├── esp-hal-procmacros v0.22.0 (proc-macro) (*)
+│   ├── esp-metadata-generated v0.4.0
+│   ├── esp-rom-sys v0.1.4 (*)
+│   ├── esp-sync v0.2.1 (*)
+│   ├── esp32 v0.40.2 (*)
+│   ├── fugit v0.3.9
+│   │   ├── defmt v0.3.100 (*)
+│   │   └── gcd v2.3.0
+│   ├── instability v0.3.12 (proc-macro)
+│   │   ├── darling v0.23.0
+│   │   │   ├── darling_core v0.23.0
+│   │   │   │   ├── ident_case v1.0.1
+│   │   │   │   ├── proc-macro2 v1.0.106 (*)
+│   │   │   │   ├── quote v1.0.46 (*)
+│   │   │   │   ├── strsim v0.11.1
+│   │   │   │   └── syn v2.0.118 (*)
+│   │   │   └── darling_macro v0.23.0 (proc-macro)
+│   │   │       ├── darling_core v0.23.0 (*)
+│   │   │       ├── quote v1.0.46 (*)
+│   │   │       └── syn v2.0.118 (*)
+│   │   ├── indoc v2.0.7 (proc-macro)
+│   │   │   [build-dependencies]
+│   │   │   └── rustversion v1.0.23 (proc-macro)
+│   │   ├── proc-macro2 v1.0.106 (*)
+│   │   ├── quote v1.0.46 (*)
+│   │   └── syn v2.0.118 (*)
+│   ├── nb v1.1.0
+│   ├── paste v1.0.15 (proc-macro)
+│   ├── portable-atomic v1.13.1
+│   ├── rand_core v0.6.4
+│   ├── rand_core v0.9.5
+│   ├── rand_core v0.10.1
+│   ├── sha1 v0.10.6
+│   │   ├── cfg-if v1.0.4
+│   │   └── digest v0.10.7 (*)
+│   ├── sha2 v0.10.9
+│   │   ├── cfg-if v1.0.4
+│   │   └── digest v0.10.7 (*)
+│   ├── strum v0.27.2 (*)
+│   ├── ufmt-write v0.1.0
+│   ├── xtensa-lx v0.13.0 (*)
+│   └── xtensa-lx-rt v0.22.0
+│       ├── defmt v1.1.1 (*)
+│       ├── document-features v0.2.12 (proc-macro) (*)
+│       ├── xtensa-lx v0.13.0 (*)
+│       └── xtensa-lx-rt-proc-macros v0.5.0 (proc-macro)
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.46 (*)
+│           └── syn v2.0.118 (*)
+│   [build-dependencies]
+│   ├── esp-config v0.7.0 (*)
+│   └── esp-metadata-generated v0.4.0
+├── esp-println v0.17.0
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── esp-sync v0.2.1 (*)
+│   └── portable-atomic v1.13.1
+│   [build-dependencies]
+│   ├── esp-metadata-generated v0.4.0
+│   └── log v0.4.33
+├── esp-rtos v0.3.0
+│   ├── allocator-api2 v0.3.1
+│   ├── cfg-if v1.0.4
+│   ├── defmt v1.1.1 (*)
+│   ├── document-features v0.2.12 (proc-macro) (*)
+│   ├── embassy-executor v0.10.0 (*)
+│   ├── embassy-sync v0.8.0 (*)
+│   ├── embassy-time-driver v0.2.2 (*)
+│   ├── embassy-time-queue-utils v0.3.2
+│   │   ├── embassy-executor-timer-queue v0.1.0
+│   │   └── heapless v0.9.1 (*)
+│   ├── esp-alloc v0.10.0 (*)
+│   ├── esp-config v0.7.0 (*)
+│   ├── esp-hal v1.1.1 (*)
+│   ├── esp-hal-procmacros v0.22.0 (proc-macro) (*)
+│   ├── esp-radio-rtos-driver v0.3.0
+│   │   ├── cfg-if v1.0.4
+│   │   ├── esp-sync v0.2.1 (*)
+│   │   └── portable-atomic v1.13.1
+│   ├── esp-rom-sys v0.1.4 (*)
+│   ├── esp-sync v0.2.1 (*)
+│   ├── portable-atomic v1.13.1
+│   └── xtensa-lx v0.13.0 (*)
+│   [build-dependencies]
+│   ├── esp-config v0.7.0 (*)
+│   └── esp-metadata-generated v0.4.0
+├── esp32 v0.40.2 (*)
+├── heapless v0.8.0 (*)
+├── log v0.4.33
+├── nanomp3 v0.1.1
+├── reqwless v0.14.0
+│   ├── base64 v0.21.7
+│   ├── buffered-io v0.6.0
+│   │   ├── embedded-io v0.7.1 (*)
+│   │   └── embedded-io-async v0.7.0 (*)
+│   ├── embedded-io v0.7.1 (*)
+│   ├── embedded-io-async v0.7.0 (*)
+│   ├── embedded-nal-async v0.9.0 (*)
+│   ├── heapless v0.9.1 (*)
+│   ├── hex v0.4.3
+│   ├── httparse v1.10.1
+│   ├── nourl v0.1.5
+│   ├── p256 v0.13.2
+│   │   ├── ecdsa v0.16.9
+│   │   │   ├── der v0.7.10
+│   │   │   │   ├── const-oid v0.9.6
+│   │   │   │   └── zeroize v1.9.0
+│   │   │   ├── digest v0.10.7 (*)
+│   │   │   ├── elliptic-curve v0.13.8
+│   │   │   │   ├── base16ct v0.2.0
+│   │   │   │   ├── crypto-bigint v0.5.5
+│   │   │   │   │   ├── generic-array v0.14.9 (*)
+│   │   │   │   │   ├── rand_core v0.6.4
+│   │   │   │   │   ├── subtle v2.6.1
+│   │   │   │   │   └── zeroize v1.9.0
+│   │   │   │   ├── digest v0.10.7 (*)
+│   │   │   │   ├── ff v0.13.1
+│   │   │   │   │   ├── rand_core v0.6.4
+│   │   │   │   │   └── subtle v2.6.1
+│   │   │   │   ├── generic-array v0.14.9 (*)
+│   │   │   │   ├── group v0.13.0
+│   │   │   │   │   ├── ff v0.13.1 (*)
+│   │   │   │   │   ├── rand_core v0.6.4
+│   │   │   │   │   └── subtle v2.6.1
+│   │   │   │   ├── hkdf v0.12.4
+│   │   │   │   │   └── hmac v0.12.1
+│   │   │   │   │       └── digest v0.10.7 (*)
+│   │   │   │   ├── rand_core v0.6.4
+│   │   │   │   ├── sec1 v0.7.3
+│   │   │   │   │   ├── base16ct v0.2.0
+│   │   │   │   │   ├── der v0.7.10 (*)
+│   │   │   │   │   ├── generic-array v0.14.9 (*)
+│   │   │   │   │   ├── subtle v2.6.1
+│   │   │   │   │   └── zeroize v1.9.0
+│   │   │   │   ├── subtle v2.6.1
+│   │   │   │   └── zeroize v1.9.0
+│   │   │   ├── rfc6979 v0.4.0
+│   │   │   │   ├── hmac v0.12.1 (*)
+│   │   │   │   └── subtle v2.6.1
+│   │   │   └── signature v2.2.0
+│   │   │       ├── digest v0.10.7 (*)
+│   │   │       └── rand_core v0.6.4
+│   │   ├── elliptic-curve v0.13.8 (*)
+│   │   ├── primeorder v0.13.6
+│   │   │   └── elliptic-curve v0.13.8 (*)
+│   │   └── sha2 v0.10.9 (*)
+│   ├── pkcs8 v0.10.2
+│   │   ├── der v0.7.10 (*)
+│   │   └── spki v0.7.3
+│   │       └── der v0.7.10 (*)
+│   ├── rand_chacha v0.3.1
+│   │   ├── ppv-lite86 v0.2.21
+│   │   │   └── zerocopy v0.8.54
+│   │   └── rand_core v0.6.4
+│   └── rand_core v0.6.4
+├── smoltcp v0.13.1 (*)
+└── static_cell v2.1.1
+    └── portable-atomic v1.13.1

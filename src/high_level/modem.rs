@@ -1,4 +1,5 @@
 use crate::prelude::*;
+
 pub struct Modem<const N: usize> {
     pub usart: Uart<'static, Async>,
     #[allow(dead_code)]
@@ -8,8 +9,14 @@ pub struct Modem<const N: usize> {
     end: usize,
 }
 
-impl<const N: usize> embedded_io::ErrorType for Modem<N> {
+impl<const N: usize> ErrorType for Modem<N> {
     type Error = esp_hal::uart::IoError;
+}
+
+impl <const N: usize> Read for Modem<N> {
+    async fn read(&mut self, buf: &mut [u8]) -> Result<usize, Self::Error> {
+        self.usart.read_async(buf).await.map_err(|x| x.into())
+    }
 }
 
 impl<const N: usize> BufRead for Modem<N> {
@@ -324,14 +331,12 @@ pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
         Timer::after_millis(100).await;
     }
     // set apn
-    let mut apn_buffer = [0u8; 128];
-    let apn_command = b"AT+CGDCONT=1,\"IP\",\"";
-    apn_buffer[0..apn_command.len()].copy_from_slice(apn_command);
-    apn_buffer[apn_command.len()..apn_command.len() + apn.len()].copy_from_slice(apn.as_bytes());
-    apn_buffer[apn_command.len() + apn.len() + 1] = b'"';
-    let apn_command =
-        core::str::from_utf8(&apn_buffer[..apn_command.len() + apn.len() + 1]).unwrap();
-    let n = send_at_command(usart, apn_command, &mut buffer)
+
+    let mut apn_command =  heapless::String::<128>::new();
+    write!(&mut apn_command, "AT+CGDCONT=1,\"IP\",\"{}\"", apn).unwrap();
+
+    
+    let n = send_at_command(usart, &apn_command, &mut buffer)
         .await
         .unwrap();
 

@@ -1,5 +1,5 @@
-const HOST: &str = "http://stream.radioala.it:8000/radio.mp3";
-
+const HOST: &str = "http://stream.radioala.it/listen/radio_ala_eventi/radio.mp3";
+//""
 const BUFFER_SIZE: usize = 10_000;
 //2 bits = +- 0.825
 const VOLUME_DECREASE: u8 = 3; 
