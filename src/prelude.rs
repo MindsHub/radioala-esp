@@ -55,11 +55,11 @@ mod reexports {
     pub use reqwless::request::Method::GET;
     pub use static_cell::StaticCell;
 }
-#[cfg(feature = "esp-wifi")]
+/*#[cfg(feature = "esp-wifi")]
 pub use esp_radio::{
     Controller,
     wifi::{ClientConfig, Config as WifiConfig, ModeConfig, WifiController, WifiDevice, WifiEvent},
-};
+};*/
 
 #[cfg(feature = "ppp-modem")]
 ///ppp-modem specific impl

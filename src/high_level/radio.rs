@@ -1,3 +1,4 @@
+
 use crate::prelude::*;
 
 pub trait I2SDataType: Copy + Default {
@@ -47,24 +48,24 @@ pub fn i2s_init<DataType: I2SDataType>(
     &'static mut [u8; MAX_SAMPLES_PER_FRAME * 2 * 4],
 ) {
     let (tx_buffer, tx_descriptors, _, _) = dma_buffers!(MAX_SAMPLES_PER_FRAME * 2 * 4, 0);
-
+    let config = I2sConfig::new_tdm_philips()
+            .with_sample_rate(Rate::from_hz(info.sample_rate))
+            .with_data_format(DataType::DATA_TYPE)
+            .with_channels(Channels::STEREO);
     let tx_builder = I2s::new(
         i2s0,
         dma_i2s0,
-        I2sConfig::new_tdm_philips()
-            .with_sample_rate(Rate::from_hz(info.sample_rate))
-            .with_data_format(DataType::DATA_TYPE)
-            .with_channels(Channels::STEREO),
+        config,
     )
     .unwrap()
     .into_async()
     .i2s_tx;
-
     let tx = tx_builder
         .with_dout(out)
         .with_ws(ws)
         .with_bclk(sck)
         .build(tx_descriptors);
+    
     //let audio_sender = tx.write_dma_circular(tx_buffer).unwrap();
     (tx, tx_buffer)
 }
@@ -110,6 +111,7 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
     };
     let (mut tx, tx_buffer) =
         i2s_init::<DataType>(i2s0, dma_i2s0, out, ws, sck, stream_info.clone());
+    
     let mut audio_sender = tx.write_dma_circular(tx_buffer).unwrap();
     buffer_reader.wait_for_half_full().await;
     let start = Instant::now();
@@ -117,6 +119,7 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
 
     let mut error_count = 0;
     //let mut prev_frame = Instant::now();
+    //unsafe{force_i2s0_frequency(stream_info.sample_rate, DataType::DATA_TYPE.data_bits() as u32, stream_info.channels as u32)};
     loop {
         let frame = match buffer_reader.audio_decode(&mut pcm).await {
             Ok(frame) => frame,
@@ -148,8 +151,11 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
                 .split_read()
                 .map(|x| x.combined_len())
                 .unwrap_or(0);
+            if late< -3000{
+                panic!("too late");
+            }
             info!(
-                "{} {} {}ksamples/s late {}, bytes: {}",
+                "decoded:{} elapsed:{} {}ksamples/s late {}ms, bytes in buff: {}",
                 decoded,
                 start.elapsed().as_millis(),
                 decoded as f32 * frame.samples_produced as f32 / start.elapsed().as_millis() as f32,

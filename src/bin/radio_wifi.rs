@@ -1,59 +1,131 @@
 #![no_std]
 #![no_main]
-#![feature(impl_trait_in_assoc_type)]
-
+#![deny(
+    clippy::mem_forget,
+    reason = "mem::forget is generally not safe to do with esp_hal types, especially those \
+    holding buffers for the duration of a data transfer."
+)]
+#![deny(clippy::large_stack_frames)]
 extern crate alloc;
 
+
+use esp_radio::wifi::{ControllerConfig, CountryInfo, Interface, WifiController, Config, sta::StationConfig,};
 use radioalaesp32::prelude::*;
 include!("../config.rs");
 use esp_alloc::HEAP;
 
 static COMUNICATION_CHANNEL: CircularBuffer<BUFFER_SIZE> = CircularBuffer::new();
 static STACK_RESOURCES: StaticCell<StackResources<3>> = StaticCell::new();
-static CONTROLLER: StaticCell<Controller<'static>> = StaticCell::new();
+//static CONTROLLER: StaticCell<WifiController<'static>> = StaticCell::new();
 
-// Static allocations for TCP client to reduce stack usage
-static TCP_CLIENT_STATE: StaticCell<TcpClientState<10, 1500, 2048>> = StaticCell::new();
+// Static allocations for TCP client to reduce stack/heap pressure
+static TCP_CLIENT_STATE: StaticCell<TcpClientState<5, 1500, 2048>> = StaticCell::new();
 static HEADER_BUF: StaticCell<[u8; 1024]> = StaticCell::new();
 
+// This creates a default app-descriptor required by the esp-idf bootloader.
+// For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
+
+
+
+
+
+
+
+
+#[cfg(feature = "alloc-hooks")]
+use enumset::EnumSet;
+#[cfg(feature = "alloc-hooks")]
+use esp_alloc::{EspHeap, MemoryCapability};
+
+#[cfg(feature = "alloc-hooks")]
+#[unsafe(no_mangle)]
+unsafe extern "Rust" fn _esp_alloc_alloc(
+    _heap: &EspHeap,
+    _caps: EnumSet<MemoryCapability>,
+    ptr: usize,
+    size: usize,
+) {
+    warn!("Allocated {} bytes: {:x}", size, ptr);
+}
+
+#[cfg(feature = "alloc-hooks")]
+#[unsafe(no_mangle)]
+unsafe extern "Rust" fn _esp_alloc_dealloc(_heap: &EspHeap, ptr: usize, size: usize) {
+    warn!("Deallocated {} bytes: {:x}", size, ptr);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#[allow(
+    clippy::large_stack_frames,
+    reason = "it's not unusual to allocate larger buffers etc. in main"
+)]
 
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     let config = HALConfig::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
-    // Maximum heap for WiFi driver stability (96KB max for this config)
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64*1000);
-    //esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram);
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
+    //esp_alloc::heap_allocator!(size: 36 * 1024);
     //esp_alloc::heap_allocator!(size: 8 * 1024);
 
-    let (writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
+    //used pins:
+    let _ = peripherals.GPIO6;
+    let _ = peripherals.GPIO7;
+    let _ = peripherals.GPIO8;
+    let _ = peripherals.GPIO9;
+    let _ = peripherals.GPIO10;
+    let _ = peripherals.GPIO11;
+    let _ = peripherals.GPIO16;
+    let _ = peripherals.GPIO20;
 
-    let timer0 = TimerGroup::new(peripherals.TIMG0);
-    esp_rtos::start(timer0.timer0);
-    Timer::after_millis(100).await;
-    info!("Embassy initialized!");
+
+    
 
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
+    let timer0 = TimerGroup::new(peripherals.TIMG0);
+    esp_rtos::start(timer0.timer0, sw_int.software_interrupt0);
+    Timer::after_millis(100).await;
+    info!("Embassy initialized!");
+    info!("SSID ={:?}", SSID);
+    info!("PASSWORD = {:?}", PASSWORD);
+    let (mut writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
 
-    // Initialize WiFi controller
-    info!("Initializing esp-radio...");
-    let esp_radio_controller = CONTROLLER.init(esp_radio::init().unwrap());
+    info!("Initializing wifi...");
 
-    info!("Creating WiFi interface...");
-    // Try simpler config - disable AMPDU, small queue, more driver buffers
-    // Theory: AMPDU aggregation may be causing driver issues
-    let config = WifiConfig::default()
-        .with_power_save_mode(esp_radio::wifi::PowerSaveMode::None)
-        .with_country_code(
+    let station_config = Config::Station(
+        StationConfig::default()
+            .with_ssid(SSID)
+            .with_password(PASSWORD.into()),
+    );
+
+    let config = ControllerConfig::default()
+        .with_initial_config(station_config)
+        //.with_power_save_mode(esp_radio::wifi::PowerSaveMode::None)
+/*        .with_country_code(
             esp_radio::wifi::CountryInfo::from(*b"IT")
                 .with_operating_class(esp_radio::wifi::OperatingClass::AllEnvironments),
-        )
+        )*/
+        .with_country_info(CountryInfo::from(*b"IT").with_operating_class(
+            esp_radio::wifi::OperatingClass::AllEnvironments
+        ))
         .with_rx_queue_size(512) // Very small queue
         .with_static_rx_buf_num(8) // More static buffers
-        .with_dynamic_rx_buf_num(0) // Much larger dynamic pool
-        .with_rx_ba_win(16) // Small BA window
+        .with_dynamic_rx_buf_num(4) // Much larger dynamic pool
+        .with_rx_ba_win(2) // Small BA window
         .with_ampdu_rx_enable(true) // Disable AMPDU
         .with_tx_queue_size(8)
         .with_static_tx_buf_num(0)
@@ -62,32 +134,18 @@ async fn main(spawner: Spawner) {
         .with_amsdu_tx_enable(false); // Disable AMSDU
 
     let (wifi_controller, interfaces) = esp_radio::wifi::new(
-        esp_radio_controller,
         peripherals.WIFI,
         config,
-        /*WifiConfig{
-            power_save_mode: PowerSaveMode::default(),
-            country_code: CountryInfo::from(*b"CN"),
+    ).expect("Failed to initialize Wi-Fi controller");
 
-            rx_queue_size: 5,
-            tx_queue_size: 3,
+    let wifi_interface = interfaces.station;
 
-            static_rx_buf_num: 10,
-            dynamic_rx_buf_num: 32,
 
-            static_tx_buf_num: 0,
-            dynamic_tx_buf_num: 32,
+    info!("Wifi created");
+    // Try simpler config - disable AMPDU, small queue, more driver buffers
+    // Theory: AMPDU aggregation may be causing driver issues
+    
 
-            ampdu_rx_enable: true,
-            ampdu_tx_enable: true,
-            amsdu_tx_enable: false,
-
-            rx_ba_win: 6,
-        },*/
-    )
-    .unwrap();
-
-    let wifi_interface = interfaces.sta;
 
     // Peripherals for second core (audio)
     let to_second_core = (
@@ -105,21 +163,21 @@ async fn main(spawner: Spawner) {
 
     esp_rtos::start_second_core(
         peripherals.CPU_CTRL,
-        sw_int.software_interrupt0,
         sw_int.software_interrupt1,
+        //sw_int.software_interrupt1,
         app_core_stack,
         move || {
             static EXECUTOR: StaticCell<Executor> = StaticCell::new();
             let executor = EXECUTOR.init(Executor::new());
             executor.run(|spawner| {
-                spawner.must_spawn(audio_main(
+                spawner.spawn(audio_main(
                     to_second_core.0,
                     to_second_core.1,
                     to_second_core.2,
                     to_second_core.3,
                     to_second_core.4,
                     to_second_core.5,
-                ));
+                ).unwrap());
             });
         },
     );
@@ -131,7 +189,7 @@ async fn main(spawner: Spawner) {
     let rng = Rng::new();
     let seed = (rng.random() as u64) << 32 | rng.random() as u64;
 
-    let (stack, runner) = new_network_stack(
+    let (stack, runner) = embassy_net::new(
         wifi_interface,
         config,
         STACK_RESOURCES.init(StackResources::new()),
@@ -139,8 +197,8 @@ async fn main(spawner: Spawner) {
     );
 
     info!("Spawning tasks...");
-    spawner.spawn(connection_task(wifi_controller)).unwrap();
-    spawner.spawn(net_task(runner)).unwrap();
+    spawner.spawn(connection_task(wifi_controller).unwrap());
+    spawner.spawn(net_task(runner).unwrap());
     info!("Tasks spawned");
 
     // Wait for WiFi to connect and get IP
@@ -179,7 +237,6 @@ async fn main(spawner: Spawner) {
     let e = s.send(header_buf).await.unwrap();
 
     let mut body = e.body().reader();
-    let mut writer = writer;
     info!("request sent, reading response...");
 
     // Track reads to detect stalls
@@ -272,40 +329,29 @@ async fn audio_main(
 
 #[embassy_executor::task]
 async fn connection_task(mut controller: WifiController<'static>) {
-    info!("Starting WiFi connection task");
+    info!("start connection task");
+
     loop {
-        if matches!(controller.is_connected(), Ok(true)) {
-            // Wait until we're no longer connected
-            controller.wait_for_event(WifiEvent::StaDisconnected).await;
-            Timer::after_millis(5000).await;
-        }
+        info!("About to connect...");
 
-        if !matches!(controller.is_started(), Ok(true)) {
-            let client_config = ClientConfig::default()
-                .with_ssid(alloc::string::String::from(SSID))
-                .with_password(alloc::string::String::from(PASSWORD))
-                .with_failure_retry_cnt(3)
-                .with_listen_interval(1);
-            controller
-                .set_config(&ModeConfig::Client(client_config))
-                .unwrap();
-            info!("Starting WiFi...");
-            controller.start_async().await.unwrap();
-            info!("WiFi started!");
-        }
-
-        info!("Connecting to WiFi...");
         match controller.connect_async().await {
-            Ok(_) => info!("WiFi connected!"),
-            Err(_e) => {
-                info!("Failed to connect to WiFi");
-                Timer::after_millis(5000).await;
+            Ok(info) => {
+                warn!("Wifi connected to {:?}", info);
+
+                // wait until we're no longer connected
+                let info = controller.wait_for_disconnect_async().await.ok();
+                warn!("Disconnected: {:?}", info);
+            }
+            Err(e) => {
+                warn!("Failed to connect to wifi: {:?}", e);
             }
         }
+
+        Timer::after(Duration::from_millis(5000)).await
     }
 }
 
 #[embassy_executor::task]
-async fn net_task(mut runner: NetworkRunner<'static, WifiDevice<'static>>) -> ! {
+async fn net_task(mut runner: NetworkRunner<'static, Interface<'static>>) -> ! {
     runner.run().await
 }

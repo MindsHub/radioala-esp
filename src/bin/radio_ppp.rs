@@ -23,7 +23,6 @@ async fn main(spawner: Spawner) {
     esp_rtos::start(timer0.timer0, sw_int.software_interrupt0);
     Timer::after_millis(100).await;
     info!("Embassy initialized!");
-
     
 
     // Peripherals for second core (audio) - I2S will be initialized on second core
@@ -189,8 +188,21 @@ async fn ppp_runner_task(
             warn!("PPP did not provide an IP address.");
             return;
         };
+
         info!("PPP provided IP: {:?}", addr);
+        let mut dns_servers = Vec::<Ipv4Addr, 3>::new();
+        for s in ipv4.dns_servers.iter().flatten() {
+            info!("DNS server: {:?}", s);
+            let _ = dns_servers.push(*s);
+        }
         // don't do much, it is possible to analyze DNS and more, but it is better to use the provided ones.
+        let config = ConfigV4::Static(StaticConfigV4 {
+            address: Ipv4Cidr::new(addr, 0),
+            gateway: None,
+            dns_servers: dns_servers.into_iter().collect(),
+        });
+        stack.set_config_v4(config);
+        info!("=== IPv4 config set! ===");
     };
     let result = runner.run(modem, cfg, on_ipv4).await;
 

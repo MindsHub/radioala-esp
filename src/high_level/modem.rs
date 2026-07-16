@@ -27,6 +27,7 @@ impl<const N: usize> BufRead for Modem<N> {
             self.start = 0;
             loop {
                 match self.usart.read_async(&mut self.buffer[..]).await {
+                    Ok(0)=>{return Ok(&[]);},
                     Ok(n) => {
                         self.end = n;
                         return Ok(&self.buffer[0..n]);
