@@ -1,4 +1,12 @@
 fn main() {
+    if let Ok(iter) = dotenvy::from_filename_iter(".env") {
+        for (key, value) in iter.flatten() {
+            println!("cargo::rustc-env={}={}", key, value);
+        }
+    }
+
+    // Tell Cargo to re-run this script only if the .env file changes
+    println!("cargo::rerun-if-changed=.env");
     linker_be_nice();
     println!("cargo:rustc-link-arg=-Tdefmt.x");
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)

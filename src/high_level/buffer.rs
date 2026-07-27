@@ -31,6 +31,18 @@ impl<'a, const RESERVE: usize, const SIZE: usize> Reader<'a, RESERVE, SIZE> {
             embassy_time::Timer::after(embassy_time::Duration::from_millis(1)).await;
         }
     }
+    pub async fn flush(&mut self) {
+        while let Ok(grant) = self.buffer.split_read() {
+            let len = grant.combined_len();
+            grant.release(len);
+        }
+    }
+    pub fn size(&mut self) -> usize {
+        self.buffer
+            .split_read()
+            .map(|x| x.combined_len())
+            .unwrap_or(0)
+    }
     pub async fn audio_decode(&mut self, pcm: &mut [f32]) -> Result<FrameInfo, Error> {
         let Ok(read_grant) = self.buffer.split_read() else {
             return Err(Error::GrantNotAvailable);
@@ -41,7 +53,7 @@ impl<'a, const RESERVE: usize, const SIZE: usize> Reader<'a, RESERVE, SIZE> {
         // If we don't have enough data at all, wait for more
         if total_available < 512 {
             read_grant.release(0);
-            Timer::after_millis(10).await;
+            Timer::after_millis(1).await;
             return Err(Error::GrantNotAvailable);
         }
 

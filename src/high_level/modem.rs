@@ -13,7 +13,7 @@ impl<const N: usize> ErrorType for Modem<N> {
     type Error = esp_hal::uart::IoError;
 }
 
-impl <const N: usize> Read for Modem<N> {
+impl<const N: usize> Read for Modem<N> {
     async fn read(&mut self, buf: &mut [u8]) -> Result<usize, Self::Error> {
         self.usart.read_async(buf).await.map_err(|x| x.into())
     }
@@ -27,7 +27,9 @@ impl<const N: usize> BufRead for Modem<N> {
             self.start = 0;
             loop {
                 match self.usart.read_async(&mut self.buffer[..]).await {
-                    Ok(0)=>{return Ok(&[]);},
+                    Ok(0) => {
+                        return Ok(&[]);
+                    }
                     Ok(n) => {
                         self.end = n;
                         return Ok(&self.buffer[0..n]);
@@ -87,7 +89,7 @@ impl<const N: usize> Modem<N> {
         info!("Modem power sequence completed, waiting for startup...");
         Timer::after_millis(5000).await;
         let config = UartConfig::default()
-            //.with_rx(RxConfig::default().with_fifo_full_threshold(120))
+            .with_rx(RxConfig::default().with_fifo_full_threshold(64))
             .with_baudrate(115200);
 
         let mut uart0 = Uart::new(uart_peripheral, config)
@@ -95,6 +97,7 @@ impl<const N: usize> Modem<N> {
             .with_tx(tx)
             .with_rx(rx)
             .into_async();
+
         info!("setting up modem...");
         setup_modem(&mut uart0, apn).await;
 
@@ -143,6 +146,7 @@ pub async fn wait_for_connect(
 
     Ok(total_read)
 }
+
 pub async fn send_at_command(
     usart: &mut Uart<'static, esp_hal::Async>,
     cmd: &str,
@@ -237,7 +241,7 @@ pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
     }
     info!("Cleared {} total bytes of startup messages", cleared_total);
 
-    // Test basic AT command first
+    /*// Test basic AT command first
     usart.write_all(b"AT\r\n").await.unwrap();
     Timer::after_millis(500).await;
     let c = with_timeout(Duration::from_millis(1000), usart.read_async(&mut buffer))
@@ -247,7 +251,7 @@ pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
     info!(
         "AT response: {}",
         core::str::from_utf8(&buffer[..c]).unwrap_or("<invalid utf8>")
-    );
+    );*/
 
     // Disable URCs first to prevent interference
     info!("Disabling URCs...");
@@ -277,7 +281,7 @@ pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
     let config = UartConfig::default()
         .with_rx(RxConfig::default().with_fifo_full_threshold(30))
         .with_baudrate(460800);
-    Timer::after_millis(500).await;
+    //Timer::after_millis(500).await;
     usart.apply_config(&config).unwrap();
 
     info!("Changed baudrate...");
@@ -333,10 +337,9 @@ pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
     }
     // set apn
 
-    let mut apn_command =  heapless::String::<128>::new();
+    let mut apn_command = heapless::String::<128>::new();
     write!(&mut apn_command, "AT+CGDCONT=1,\"IP\",\"{}\"", apn).unwrap();
 
-    
     let n = send_at_command(usart, &apn_command, &mut buffer)
         .await
         .unwrap();

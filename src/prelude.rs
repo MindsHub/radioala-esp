@@ -16,17 +16,14 @@ pub(crate) mod imports {
     pub use esp_println::println;
     pub use nanomp3::{Decoder, FrameInfo, MAX_SAMPLES_PER_FRAME};
     pub use reqwless::response::HeaderIterator;
-    
 }
 mod reexports {
-    pub use embedded_io_async_07::{Read, BufRead, Write};
-    pub use embedded_io_07::ErrorType;
-    pub use core::fmt::Write as _;
     pub use bbqueue::{
         BBBuffer as CircularBuffer, Consumer as CircularBufferConsumer,
         GrantR as CircularBufferGrantR, GrantW as CircularBufferGrantW,
         Producer as CircularBufferProducer,
     };
+    pub use core::fmt::Write as _;
     pub use core::net::Ipv4Addr;
     pub use core::panic;
     pub use defmt::{error, info, warn};
@@ -40,6 +37,8 @@ mod reexports {
     pub use embassy_net::{ConfigV4, Ipv4Cidr, Stack, StackResources};
     pub use embassy_sync::once_lock::OnceLock;
     pub use embassy_time::{Duration, Timer, with_timeout};
+    pub use embedded_io_07::ErrorType;
+    pub use embedded_io_async_07::{BufRead, Read, Write};
     pub use esp_hal::Config as HALConfig;
     pub use esp_hal::clock::CpuClock;
     pub use esp_hal::gpio::Pin;

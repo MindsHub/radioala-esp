@@ -8,8 +8,9 @@
 #![deny(clippy::large_stack_frames)]
 extern crate alloc;
 
-
-use esp_radio::wifi::{ControllerConfig, CountryInfo, Interface, WifiController, Config, sta::StationConfig,};
+use esp_radio::wifi::{
+    Config, ControllerConfig, CountryInfo, Interface, WifiController, sta::StationConfig,
+};
 use radioalaesp32::prelude::*;
 include!("../config.rs");
 use esp_alloc::HEAP;
@@ -25,13 +26,6 @@ static HEADER_BUF: StaticCell<[u8; 1024]> = StaticCell::new();
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
-
-
-
-
-
-
-
 
 #[cfg(feature = "alloc-hooks")]
 use enumset::EnumSet;
@@ -55,24 +49,10 @@ unsafe extern "Rust" fn _esp_alloc_dealloc(_heap: &EspHeap, ptr: usize, size: us
     warn!("Deallocated {} bytes: {:x}", size, ptr);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 #[allow(
     clippy::large_stack_frames,
     reason = "it's not unusual to allocate larger buffers etc. in main"
 )]
-
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     let config = HALConfig::default().with_cpu_clock(CpuClock::max());
@@ -91,9 +71,6 @@ async fn main(spawner: Spawner) {
     let _ = peripherals.GPIO11;
     let _ = peripherals.GPIO16;
     let _ = peripherals.GPIO20;
-
-
-    
 
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
     let timer0 = TimerGroup::new(peripherals.TIMG0);
@@ -115,13 +92,14 @@ async fn main(spawner: Spawner) {
     let config = ControllerConfig::default()
         .with_initial_config(station_config)
         //.with_power_save_mode(esp_radio::wifi::PowerSaveMode::None)
-/*        .with_country_code(
+        /*        .with_country_code(
             esp_radio::wifi::CountryInfo::from(*b"IT")
                 .with_operating_class(esp_radio::wifi::OperatingClass::AllEnvironments),
         )*/
-        .with_country_info(CountryInfo::from(*b"IT").with_operating_class(
-            esp_radio::wifi::OperatingClass::AllEnvironments
-        ))
+        .with_country_info(
+            CountryInfo::from(*b"IT")
+                .with_operating_class(esp_radio::wifi::OperatingClass::AllEnvironments),
+        )
         .with_rx_queue_size(512) // Very small queue
         .with_static_rx_buf_num(8) // More static buffers
         .with_dynamic_rx_buf_num(4) // Much larger dynamic pool
@@ -133,19 +111,14 @@ async fn main(spawner: Spawner) {
         .with_ampdu_tx_enable(true)
         .with_amsdu_tx_enable(false); // Disable AMSDU
 
-    let (wifi_controller, interfaces) = esp_radio::wifi::new(
-        peripherals.WIFI,
-        config,
-    ).expect("Failed to initialize Wi-Fi controller");
+    let (wifi_controller, interfaces) = esp_radio::wifi::new(peripherals.WIFI, config)
+        .expect("Failed to initialize Wi-Fi controller");
 
     let wifi_interface = interfaces.station;
-
 
     info!("Wifi created");
     // Try simpler config - disable AMPDU, small queue, more driver buffers
     // Theory: AMPDU aggregation may be causing driver issues
-    
-
 
     // Peripherals for second core (audio)
     let to_second_core = (
@@ -170,14 +143,17 @@ async fn main(spawner: Spawner) {
             static EXECUTOR: StaticCell<Executor> = StaticCell::new();
             let executor = EXECUTOR.init(Executor::new());
             executor.run(|spawner| {
-                spawner.spawn(audio_main(
-                    to_second_core.0,
-                    to_second_core.1,
-                    to_second_core.2,
-                    to_second_core.3,
-                    to_second_core.4,
-                    to_second_core.5,
-                ).unwrap());
+                spawner.spawn(
+                    audio_main(
+                        to_second_core.0,
+                        to_second_core.1,
+                        to_second_core.2,
+                        to_second_core.3,
+                        to_second_core.4,
+                        to_second_core.5,
+                    )
+                    .unwrap(),
+                );
             });
         },
     );
