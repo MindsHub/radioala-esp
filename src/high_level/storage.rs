@@ -3,7 +3,7 @@ use core::str::FromStr as _;
 use defmt::{Format, Formatter};
 use esp_hal::peripherals::FLASH;
 
-use crate::{DEFAULT_HOST, DEFAULT_VOLUME_DECREASE};
+use crate::config::{DEFAULT_HOST, DEFAULT_VOLUME_DECREASE};
 
 pub struct Memory {
     nvs: esp_nvs::Nvs<esp_storage::FlashStorage<'static>>,

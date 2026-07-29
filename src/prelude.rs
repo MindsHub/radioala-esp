@@ -13,9 +13,8 @@ pub(crate) mod imports {
     };
 
     pub use esp_hal::xtensa_lx::timer::get_cycle_count;
-    pub use esp_println::println;
+    use esp_println as _;
     pub use nanomp3::{Decoder, FrameInfo, MAX_SAMPLES_PER_FRAME};
-    pub use reqwless::response::HeaderIterator;
 }
 mod reexports {
     pub use bbqueue::{
@@ -35,7 +34,7 @@ mod reexports {
         Config as StackConfig, Runner as NetworkRunner, new as new_network_stack,
     };
     pub use embassy_net::{ConfigV4, Ipv4Cidr, Stack, StackResources};
-    pub use embassy_sync::once_lock::OnceLock;
+    //pub use embassy_sync::once_lock::OnceLock;
     pub use embassy_time::{Duration, Timer, with_timeout};
     pub use embedded_io_07::ErrorType;
     pub use embedded_io_async_07::{BufRead, Read, Write};
@@ -54,11 +53,6 @@ mod reexports {
     pub use reqwless::request::Method::GET;
     pub use static_cell::StaticCell;
 }
-/*#[cfg(feature = "esp-wifi")]
-pub use esp_radio::{
-    Controller,
-    wifi::{ClientConfig, Config as WifiConfig, ModeConfig, WifiController, WifiDevice, WifiEvent},
-};*/
 
 #[cfg(feature = "ppp-modem")]
 ///ppp-modem specific impl

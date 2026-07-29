@@ -81,7 +81,7 @@ impl<'a, const RESERVE: usize, const SIZE: usize> Reader<'a, RESERVE, SIZE> {
 
                     error!("Not enough data to roll {} {}", first.len(), second.len());
                     read_grant.release(0);
-                    //Timer::after_millis(20).await;
+                    Timer::after_micros(100).await;
                     return Err(Error::Roll);
                 }
                 self.tmp_start = Some(first.len());

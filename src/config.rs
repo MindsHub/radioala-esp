@@ -11,8 +11,11 @@ pub const MQTT_BUFF_SIZE: usize = 1000;
 
 pub const AUDIO_ROLL_BUFF_SIZE: usize = 2048;
 
+pub const MQTT_HOST: &str = "insigno.mindshub.it";
+pub const MQTT_PORT: u16 = 8883;
 pub const MQTT_USER: &str = env!("MQTT_USER");
 pub const MQTT_PASSWORD: &str = env!("MQTT_PASSWORD");
+
 #[cfg(feature = "ppp-modem")]
 pub const APN: &str = "Internet.it";
 

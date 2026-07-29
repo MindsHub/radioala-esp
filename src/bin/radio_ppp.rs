@@ -2,14 +2,15 @@
 #![no_main]
 
 extern crate alloc;
-use alloc::boxed::Box;
-use embassy_net::tcp::TcpSocket;
-use embedded_tls::{TlsConfig, TlsConnection, TlsContext, UnsecureProvider};
-use high_level::crypto_cyphers::ChaCha20Poly1305Sha256;
-use high_level::crypto_cyphers::RngBridge;
+
+use esp_hal::peripherals::{DMA_I2S0, GPIO19, GPIO21, GPIO23, I2S0};
 use high_level::storage::Memory;
-use high_level::stream_logger::StreamLogger;
-use minimq::{Buffers, ConfigBuilder, ConnectEvent, Publication, Session, TopicFilter};
+
+use radioalaesp32::config::{APN, AUDIO_ROLL_BUFF_SIZE, BUFFER_SIZE};
+#[cfg(feature = "mqtt")]
+use radioalaesp32::config::{
+    MQTT_BUFF_SIZE, MQTT_HOST, MQTT_PASSWORD, MQTT_PORT, MQTT_USER, TCP_BUFF_SIZE, TLS_BUFF_SIZE,
+};
 use radioalaesp32::prelude::*;
 
 static COMUNICATION_CHANNEL: CircularBuffer<BUFFER_SIZE> = CircularBuffer::new();
@@ -19,8 +20,9 @@ static PPP_STATE: StaticCell<State<4, 4>> = StaticCell::new();
 // Static allocations for TCP client to reduce stack usage
 static TCP_CLIENT_STATE: StaticCell<TcpClientState<1, 1500, 8192>> = StaticCell::new();
 static HEADER_BUF: StaticCell<[u8; 1024]> = StaticCell::new();
-
+#[cfg(feature = "mqtt")]
 static RX_TLS_TCP_BUFFER: StaticCell<[u8; TCP_BUFF_SIZE]> = StaticCell::new();
+#[cfg(feature = "mqtt")]
 static TX_TLS_TCP_BUFFER: StaticCell<[u8; TCP_BUFF_SIZE]> = StaticCell::new();
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -28,7 +30,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 async fn main(spawner: Spawner) {
     let config = HALConfig::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
-    let (mut writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
+    let (writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
     let timer0 = TimerGroup::new(peripherals.TIMG0);
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
@@ -48,8 +50,6 @@ async fn main(spawner: Spawner) {
         peripherals.GPIO19,
         reader,
     );
-
-    // Peripherals for networking on main core
 
     // Start second core for audio decoding
     static APP_CORE_STACK: StaticCell<CpuStack<32000>> = StaticCell::new();
@@ -79,26 +79,20 @@ async fn main(spawner: Spawner) {
         },
     );
 
-    info!("Networking starting on main core");
-    Timer::after_millis(1).await;
-
     info!("setting up modem...");
     let modem = Modem::<512>::new(
         peripherals.GPIO26,
         peripherals.GPIO27,
         peripherals.GPIO4,
-        peripherals.GPIO12,
-        peripherals.GPIO5,
         peripherals.UART1,
         APN,
     )
     .await;
     info!("Modem setup complete");
-    Timer::after_millis(10).await;
+    Timer::after_millis(1).await;
 
     let state = PPP_STATE.init(State::<4, 4>::new());
     let (device, runner) = new_PPP_driver(state);
-
     let (stack, net_runner) = new_network_stack(
         device,
         StackConfig::default(),
@@ -110,62 +104,48 @@ async fn main(spawner: Spawner) {
     spawner.spawn(net_task(net_runner).unwrap());
     spawner.spawn(ppp_runner_task(stack, runner, modem).unwrap());
     info!("network tasks spawned");
-
-    stack.wait_link_up().await;
+    with_timeout(Duration::from_secs(30), stack.wait_link_up())
+        .await
+        .unwrap();
     info!("PPP link up!");
-    stack.wait_config_up().await;
+    with_timeout(Duration::from_secs(30), stack.wait_config_up())
+        .await
+        .unwrap();
     let config = stack.config_v4().unwrap();
     info!("PPP config: {:?}", config);
-    let dns_socket = DnsSocket::new(stack);
-    let tcp_state = TCP_CLIENT_STATE.init(TcpClientState::new());
-    let mut client = TcpClient::new(stack, tcp_state);
-    client.set_timeout(Some(Duration::from_secs(5)));
-    let mut http_client = reqwless::client::HttpClient::new(&client, &dns_socket);
 
-    //addr.try_into()
-
-    spawner.spawn(mqtt_task(stack, "insigno.mindshub.it", 8883, memory).unwrap());
-    Timer::after_secs(5).await;
-
-    info!("Making request to {}", settings.host.as_str());
-    let mut s = match http_client.request(GET, settings.host.as_str()).await {
-        Ok(s) => s,
-        Err(e) => {
-            info!("{:?}", e);
-            Timer::after_millis(1000).await;
-            panic!("Failed to make request to {}", settings.host.as_str());
-        }
-    };
-
-    let header_buf = HEADER_BUF.init([0; 1024]);
-    let e = s.send(header_buf).await.unwrap();
-
-    let mut body = e.body().reader();
-    loop {
-        let mut grant = loop {
-            match writer.grant_exact(1500) {
-                Ok(x) => break x,
-                Err(_) => {
-                    Timer::after_millis(1).await;
-                }
-            }
-        };
-        let x = body.read(&mut grant).await.unwrap();
-        grant.commit(x);
+    #[cfg(feature = "mqtt")]
+    {
+        let rx_tcp_buffer = RX_TLS_TCP_BUFFER.init_with(|| [0u8; TCP_BUFF_SIZE]);
+        let tx_tcp_buffer = TX_TLS_TCP_BUFFER.init_with(|| [0u8; TCP_BUFF_SIZE]);
+        spawner.spawn(
+            mqtt_task(
+                stack,
+                MQTT_HOST,
+                MQTT_PORT,
+                memory,
+                rx_tcp_buffer,
+                tx_tcp_buffer,
+            )
+            .unwrap(),
+        );
     }
+    let header_buf = HEADER_BUF.init([0; 1024]);
+    let tcp_state = TCP_CLIENT_STATE.init(TcpClientState::new());
+    tcp_handler(stack, tcp_state, writer, header_buf, settings).await;
 }
 
 #[embassy_executor::task]
 async fn audio_main(
-    i2s0: esp_hal::peripherals::I2S0<'static>,
-    dma_i2s0: esp_hal::peripherals::DMA_I2S0<'static>,
-    gpio23: esp_hal::peripherals::GPIO23<'static>,
-    gpio21: esp_hal::peripherals::GPIO21<'static>,
-    gpio19: esp_hal::peripherals::GPIO19<'static>,
+    i2s0: I2S0<'static>,
+    dma_i2s0: DMA_I2S0<'static>,
+    gpio23: GPIO23<'static>,
+    gpio21: GPIO21<'static>,
+    gpio19: GPIO19<'static>,
     reader: CircularBufferConsumer<'static, BUFFER_SIZE>,
     volume_decreases: u8,
 ) {
-    run_webradio::<BUFFER_SIZE, i16>(
+    run_webradio::<BUFFER_SIZE, i16, AUDIO_ROLL_BUFF_SIZE>(
         i2s0,
         dma_i2s0,
         gpio23.degrade(),
@@ -216,177 +196,27 @@ async fn ppp_runner_task(stack: Stack<'static>, mut runner: PPPRunner<'static>, 
     panic!("PPP runner exited with result: {:?}", result);
 }
 
+#[cfg(feature = "mqtt")]
 #[embassy_executor::task]
 async fn mqtt_task(
     stack: Stack<'static>,
     broker_domain: &'static str,
     port: u16,
-    mut memory: Memory,
+    memory: Memory,
+    rx_tcp_buffer: &'static mut [u8; TCP_BUFF_SIZE],
+    tx_tcp_buffer: &'static mut [u8; TCP_BUFF_SIZE],
 ) {
-    let addr = stack
-        .dns_query(broker_domain, embassy_net::dns::DnsQueryType::A)
-        .await
-        .unwrap();
-    info!("MQTT broker resolved to: {:?}", addr);
-    let addr = addr[0];
-
-    //reading settings from flash
-    let broker_endpoint = (addr, port);
-    let mut settings = memory.load_settings().unwrap();
-
-    //creating buffers
-    let rx_tcp_buffer = RX_TLS_TCP_BUFFER.init_with(|| [0u8; TCP_BUFF_SIZE]);
-    let tx_tcp_buffer = TX_TLS_TCP_BUFFER.init_with(|| [0u8; TCP_BUFF_SIZE]);
-    let mut rx_tls_buffer = Box::new([0u8; TLS_BUFF_SIZE]);
-    let mut tx_tls_buffer = Box::new([0u8; TLS_BUFF_SIZE]);
-
-    //creating tcp socket
-    let mut socket = TcpSocket::new(stack, rx_tcp_buffer, tx_tcp_buffer);
-    if socket.connect(broker_endpoint).await.is_err() {
-        defmt::error!("Errore di connessione TCP");
-        return;
-    }
-
-    //load tls certificate
-    let ca = embedded_tls::Certificate::X509(include_bytes!("../../cert/ca.der"));
-    let config = TlsConfig::new()
-        .with_ca(ca)
-        .with_server_name("insigno.mindshub.it");
-
-    //initialize tls connection
-    let mut tls_connection =
-        TlsConnection::new(socket, rx_tls_buffer.as_mut(), tx_tls_buffer.as_mut());
-    let mut provider = UnsecureProvider::new::<ChaCha20Poly1305Sha256>(RngBridge::default());
-
-    //perform tls handshake
-    let handshake_result = tls_connection
-        .open(TlsContext::new(&config, &mut provider))
-        .await;
-
-    if handshake_result.is_err() {
-        defmt::error!("Handshake TLS fallito {:?}", "e");
-        return;
-    }
-    defmt::info!("Connessione TLS stabilita con successo!");
-    let rx = &mut [0u8; MQTT_BUFF_SIZE];
-    let tx = &mut [0u8; MQTT_BUFF_SIZE];
-
-    //initialize mqtt session
-    let mut session = Session::new(
-        ConfigBuilder::new(Buffers::new(rx, tx))
-            .auth(MQTT_USER, MQTT_PASSWORD.as_bytes())
-            .unwrap()
-            .client_id(settings.name.as_str())
-            .unwrap()
-            .keepalive_interval(30),
-    );
-    let logged_tls = StreamLogger::new(tls_connection);
-    // `connect` returns a connection handle that owns the transport and borrows
-    // the session. Dropping it at the end of the loop releases both for the next
-    // reconnect.
-    let mut conn = session.connect(logged_tls).await.unwrap();
-    let mut tmp_topic = heapless::String::<32>::new();
-    let mut tmp_payload = heapless::String::<32>::new();
-    let mut name_topic = heapless::String::<32>::new();
-    write!(name_topic, "{}/name", settings.name.as_str()).unwrap();
-    let mut volume_topic = heapless::String::<32>::new();
-    write!(volume_topic, "{}/volume", settings.name.as_str()).unwrap();
-
-    match conn.connect_event() {
-        ConnectEvent::Connected => {
-            conn.subscribe(
-                &[
-                    TopicFilter::new("settings/url"),
-                    TopicFilter::new(&name_topic),
-                    TopicFilter::new(&volume_topic),
-                ],
-                &[],
-            )
-            .await
-            .unwrap();
-            tmp_topic.clear();
-            write!(tmp_topic, "{}/reboots", settings.name.as_str()).unwrap();
-            tmp_payload.clear();
-            write!(tmp_payload, "{}", settings.reboots).unwrap();
-            conn.publish(Publication::retain(Publication::new(
-                &tmp_topic,
-                tmp_payload.as_bytes(),
-            )))
-            .await
-            .unwrap();
-        }
-        ConnectEvent::Reconnected => {}
-    }
-
-    loop {
-        match conn.recv().await {
-            Ok(message) => {
-                if message.topic() == "settings/url" {
-                    if message.payload() != settings.host.as_bytes() {
-                        error!(
-                            "Received new host: {:?}",
-                            core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8")
-                        );
-                        settings.host.clear();
-                        settings
-                            .host
-                            .push_str(
-                                core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8"),
-                            )
-                            .unwrap();
-                        memory.set_settings(&settings).unwrap();
-                        error!("Settings updated{:?}, rebooting...", settings);
-                        Timer::after_millis(1000).await;
-                        panic!("Rebooting...");
-                    } else {
-                        error!(
-                            "Received same host: {:?}",
-                            core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8")
-                        );
-                    }
-                    //error!("{:?}", message.payload());
-                } else if message.topic() == name_topic {
-                    if message.payload() != settings.name.as_bytes() {
-                        error!(
-                            "Received new name: {:?}",
-                            core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8")
-                        );
-                        settings.name.clear();
-                        settings
-                            .name
-                            .push_str(
-                                core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8"),
-                            )
-                            .unwrap();
-                        memory.set_settings(&settings).unwrap();
-                        error!("Settings updated{:?}, rebooting...", settings);
-                        Timer::after_millis(1000).await;
-                        panic!("Rebooting...");
-                    }
-                } else if message.topic() == volume_topic {
-                    tmp_payload.clear();
-                    write!(tmp_payload, "{}", settings.volume_decreases).unwrap();
-                    if message.payload() != tmp_payload.as_bytes() {
-                        error!(
-                            "Received new volume decreases: {:?}",
-                            core::str::from_utf8(message.payload()).unwrap_or("Invalid UTF-8")
-                        );
-                        settings.volume_decreases = core::str::from_utf8(message.payload())
-                            .unwrap_or("Invalid UTF-8")
-                            .parse()
-                            .unwrap_or(DEFAULT_VOLUME_DECREASE);
-                        memory.set_settings(&settings).unwrap();
-                        error!("Settings updated{:?}, rebooting...", settings);
-                        Timer::after_millis(1000).await;
-                        panic!("Rebooting...");
-                    }
-                }
-            }
-            Err(minimq::Error::Disconnected) => break,
-            Err(_) => {
-                error!("TLS/MQTT error");
-                return;
-            }
-        }
-    }
+    let e = high_level::mqtt::mqtt_task::<TCP_BUFF_SIZE, TLS_BUFF_SIZE, MQTT_BUFF_SIZE>(
+        stack,
+        broker_domain,
+        port,
+        memory,
+        rx_tcp_buffer,
+        tx_tcp_buffer,
+        MQTT_USER,
+        MQTT_PASSWORD,
+    )
+    .await
+    .unwrap_err();
+    error!("MQTT task exited with error: {:?}", e);
 }

@@ -2,9 +2,9 @@ use chacha20poly1305::ChaCha20Poly1305;
 use embedded_tls::{Sha256, TlsCipherSuite};
 use esp_hal::rng::Rng;
 use generic_array::typenum::Sum;
-use rand_core::{CryptoRng, RngCore};
 use signature::digest::OutputSizeUser;
 use signature::digest::consts::{U10, U12, U32};
+use signature::rand_core::{CryptoRng, RngCore};
 
 type LongestLabel = U12;
 type LabelOverhead = U10;
@@ -47,7 +47,7 @@ impl RngCore for RngBridge {
         self.rng.fill_bytes(dest)
     }
 
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), signature::rand_core::Error> {
         self.rng.try_fill_bytes(dest)
     }
 }

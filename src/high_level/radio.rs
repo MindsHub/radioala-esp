@@ -1,5 +1,30 @@
+#[cfg(feature = "shift_levels")]
+use crate::high_level::speed_shifter::FrequencyState;
 use crate::prelude::*;
+trait FromF32 {
+    fn as_integer(x: f32) -> Self;
+}
+impl FromF32 for i16 {
+    #[inline(always)]
+    fn as_integer(x: f32) -> Self {
+        x as i16
+    }
+}
+impl FromF32 for i32 {
+    #[inline(always)]
+    fn as_integer(x: f32) -> Self {
+        x as i32
+    }
+}
 
+#[inline(always)]
+fn light_round<T: FromF32>(val: f32) -> T {
+    if val >= 0.0 {
+        T::as_integer(val + 0.5)
+    } else {
+        T::as_integer(val - 0.5)
+    }
+}
 pub trait I2SDataType: Copy + Default {
     const DATA_TYPE: DataFormat;
     fn from_float(f: f32, volume: u8) -> Self;
@@ -8,14 +33,25 @@ impl I2SDataType for i16 {
     const DATA_TYPE: DataFormat = DataFormat::Data16Channel16;
     #[inline(always)]
     fn from_float(f: f32, volume: u8) -> Self {
-        (f * ((1 << (Self::DATA_TYPE.data_bits() - volume)) - 1) as f32) as i16
+        let multiplier = ((1 << (Self::DATA_TYPE.data_bits() - 1 - volume)) - 1) as f32;
+        if f >= 1.0 || f <= -1.0 {
+            warn!("clamping audio sample: {}", f);
+        }
+        let clamped = f.clamp(-1.0, 1.0);
+
+        light_round(clamped * multiplier)
     }
 }
 impl I2SDataType for i32 {
     const DATA_TYPE: DataFormat = DataFormat::Data32Channel32;
     #[inline(always)]
     fn from_float(f: f32, volume: u8) -> Self {
-        (f * ((1 << (Self::DATA_TYPE.data_bits() - volume)) - 1) as f32) as i32
+        let multiplier = ((1 << (Self::DATA_TYPE.data_bits() - 1 - volume)) - 1) as f32;
+        if f >= 1.0 || f <= -1.0 {
+            warn!("clamping audio sample: {}", f);
+        }
+        let clamped = f.clamp(-1.0, 1.0);
+        light_round(clamped * multiplier)
     }
 }
 
@@ -62,40 +98,14 @@ pub fn i2s_init<DataType: I2SDataType>(
         .with_bclk(sck)
         .build(tx_descriptors);
 
-    //let audio_sender = tx.write_dma_circular(tx_buffer).unwrap();
     (tx, tx_buffer)
 }
-#[derive(PartialEq, Eq)]
-pub enum FrequencyState {
-    TooLow,
-    TooHigh,
-    Good,
-}
 
-impl FrequencyState {
-    pub fn update(&mut self, next: Self, target_freq: u32) {
-        const SHIFT_FREQUENCY: u32 = 100;
-        if *self != next {
-            match next {
-                Self::TooLow => {
-                    tune_i2s0_absolute_exact(target_freq - SHIFT_FREQUENCY, 16, 2);
-                    warn!("set i2s0 frequency to {}Hz", target_freq - SHIFT_FREQUENCY);
-                }
-                Self::TooHigh => {
-                    tune_i2s0_absolute_exact(target_freq + SHIFT_FREQUENCY, 16, 2);
-                    warn!("set i2s0 frequency to {}Hz", target_freq + SHIFT_FREQUENCY);
-                }
-                _ => {
-                    tune_i2s0_absolute_exact(target_freq, 16, 2);
-                    warn!("set i2s0 frequency to {}Hz", target_freq);
-                }
-            }
-            *self = next;
-        }
-    }
-}
-
-pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
+pub async fn run_webradio<
+    const SIZE: usize,
+    DataType: I2SDataType,
+    const AUDIO_ROLL_BUFF_SIZE: usize,
+>(
     i2s0: I2S0<'static>,
     dma_i2s0: DMA_I2S0<'static>,
     out: AnyPin<'static>,
@@ -142,9 +152,14 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
     let mut decoded = 0;
 
     let mut error_count = 0;
-    //let mut frequency_state = FrequencyState::Good;
-    //let mut prev_frame = Instant::now();
-    //unsafe{force_i2s0_frequency(stream_info.sample_rate, DataType::DATA_TYPE.data_bits() as u32, stream_info.channels as u32)};
+    let time_from_start = Instant::now().as_millis();
+    info!(
+        "Starting audio playback: {}Hz, {} channels, {}kbps at {}ms",
+        stream_info.sample_rate, stream_info.channels, stream_info.bit_rate, time_from_start
+    );
+    #[cfg(feature = "shift_levels")]
+    let mut frequency_state = FrequencyState::Good;
+
     loop {
         let frame = match buffer_reader.audio_decode(&mut pcm).await {
             Ok(frame) => frame,
@@ -155,8 +170,6 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
                 // This handles reconnection scenarios where the buffer starves
                 if error_count > 500 {
                     panic!("Too many decoding errors, stopping playback.");
-                    //buffer_reader.wait_for_half_full().await;
-                    //error_count = 0;
                 }
                 Timer::after_millis(10).await;
 
@@ -173,13 +186,16 @@ pub async fn run_webradio<const SIZE: usize, DataType: I2SDataType>(
                 .split_read()
                 .map(|x| x.combined_len())
                 .unwrap_or(0);
-            /*if buffer < 2048*3 {
-                frequency_state.update(FrequencyState::TooLow, frame.sample_rate);
-            } else if buffer > SIZE - 2048*3 {
-                frequency_state.update(FrequencyState::TooHigh, frame.sample_rate);
-            } else {
-                frequency_state.update(FrequencyState::Good, frame.sample_rate);
-            }*/
+            #[cfg(feature = "shift_levels")]
+            {
+                if buffer < 2048 * 3 {
+                    frequency_state.update(FrequencyState::TooLow, frame.sample_rate);
+                } else if buffer > SIZE - 2048 * 3 {
+                    frequency_state.update(FrequencyState::TooHigh, frame.sample_rate);
+                } else {
+                    frequency_state.update(FrequencyState::Good, frame.sample_rate);
+                }
+            }
             let late = (decoded as i64 * frame.samples_produced as i64 * 1000)
                 / frame.sample_rate as i64
                 - start.elapsed().as_millis() as i64;
@@ -219,15 +235,12 @@ pub async fn write_all_to_i2s(
     while written < to_send.len() {
         let available = audio_sender.available().unwrap();
         let len = (to_send.len() - written).min(available);
+        let len = len - len % 4;
         if len > 8192 {
             error!("i2s too empty{:?}", &available);
         }
 
-        match /*audio_sender.push_with(|out| {
-            let len = (to_send.len() - written).min(out.len());
-            out[..len].copy_from_slice(&to_send[written..written + len]);
-            len
-        })*/ audio_sender.push(&to_send[written..written + len]) {
+        match audio_sender.push(&to_send[written..written + len]) {
             Ok(n) => {
                 written += n;
             }

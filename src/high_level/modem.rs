@@ -64,30 +64,20 @@ impl<const N: usize> Modem<N> {
         tx: GPIO26<'static>,
         rx: GPIO27<'static>,
         pwr_key_pin: GPIO4<'static>,
-        power_on_pin: GPIO12<'static>,
-        reset_pin: GPIO5<'static>,
         uart_peripheral: esp_hal::peripherals::UART1<'static>,
         apn: &str,
     ) -> Self {
         // set power on pin high
-        let mut pwr_pin = Output::new(power_on_pin, Level::Low, OutputConfig::default());
-        Timer::after_millis(2000).await;
-        pwr_pin.set_high();
-        let mut reset_pin = Output::new(reset_pin, Level::Low, OutputConfig::default());
-        Timer::after_millis(2000).await;
 
-        reset_pin.set_high();
-        Timer::after_millis(2000).await;
-        reset_pin.set_low();
-
-        let mut power_key_pin = Output::new(pwr_key_pin, Level::Low, OutputConfig::default());
-        Timer::after_millis(2000).await;
-        power_key_pin.set_high();
-        Timer::after_millis(2000).await;
+        let mut power_key_pin: Output<'_> =
+            Output::new(pwr_key_pin, Level::High, OutputConfig::default());
         power_key_pin.set_low();
+        Timer::after_millis(50).await;
+        power_key_pin.set_high();
 
         info!("Modem power sequence completed, waiting for startup...");
-        Timer::after_millis(5000).await;
+
+        Timer::after_millis(7000).await;
         let config = UartConfig::default()
             .with_rx(RxConfig::default().with_fifo_full_threshold(64))
             .with_baudrate(115200);
@@ -97,12 +87,12 @@ impl<const N: usize> Modem<N> {
             .with_tx(tx)
             .with_rx(rx)
             .into_async();
-
+        Timer::after_millis(10).await;
         info!("setting up modem...");
-        setup_modem(&mut uart0, apn).await;
+        setup_modem(&mut uart0, apn).await.unwrap();
 
         Modem {
-            pwr_pin,
+            pwr_pin: power_key_pin,
             buffer: [0; N],
 
             start: 0,
@@ -147,36 +137,47 @@ pub async fn wait_for_connect(
     Ok(total_read)
 }
 
+#[derive(Debug)]
+pub enum ModemError {
+    UartRx(esp_hal::uart::RxError),
+    UartTx(esp_hal::uart::TxError),
+    Timeout,
+    SimNotReady,
+    NetworkTimeout,
+    AtError,
+}
+
+impl From<esp_hal::uart::RxError> for ModemError {
+    fn from(e: esp_hal::uart::RxError) -> Self {
+        ModemError::UartRx(e)
+    }
+}
+
+impl From<esp_hal::uart::TxError> for ModemError {
+    fn from(e: esp_hal::uart::TxError) -> Self {
+        ModemError::UartTx(e)
+    }
+}
+
 pub async fn send_at_command(
     usart: &mut Uart<'static, esp_hal::Async>,
     cmd: &str,
     response: &mut [u8],
-) -> Result<usize, esp_hal::uart::IoError> {
-    // Send command
-    if let Err(e) = usart.write_async(cmd.as_bytes()).await {
-        error!("Failed to write command: {:?}", e);
-        return Err(e.into());
-    }
+    timeout_ms: u64,
+) -> Result<usize, ModemError> {
+    // 1. Send command
+    usart.write_async(cmd.as_bytes()).await?;
+    usart.write_async(b"\r\n").await?;
 
-    if let Err(e) = usart.write_async(b"\r\n").await {
-        error!("Failed to write CRLF: {:?}", e);
-        return Err(e.into());
-    }
+    info!("Sent: {}", cmd);
 
-    info!("Sent command: {}", cmd);
-    Timer::after_millis(500).await; // Wait for response
-
-    // Read response until we get OK or ERROR or timeout
     let mut total_read = 0;
-    let mut attempts = 0;
-    let deadline = embassy_time::Instant::now() + embassy_time::Duration::from_secs(1);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
 
-    while attempts < 20
-        && total_read < response.len() - 1
-        && embassy_time::Instant::now() < deadline
-    {
+    // 2. Read immediately without blind delays
+    while total_read < response.len() - 1 && Instant::now() < deadline {
         match with_timeout(
-            Duration::from_millis(100),
+            Duration::from_millis(50),
             usart.read_async(&mut response[total_read..]),
         )
         .await
@@ -184,216 +185,205 @@ pub async fn send_at_command(
             Ok(Ok(n)) if n > 0 => {
                 total_read += n;
                 let resp_str = core::str::from_utf8(&response[..total_read]).unwrap_or("");
-                info!("Response so far: '{}'", resp_str.trim());
 
-                // Check if we got a complete response
-                if resp_str.contains("OK")
-                    || resp_str.contains("ERROR")
-                    || resp_str.contains("CONNECT")
+                // 3. Reliable completion detection
+                // Check for strict terminators rather than loose `contains`
+                if resp_str.contains("\nOK\r\n")
+                    || resp_str.contains("\nERROR\r\n")
+                    || resp_str.contains("\nCONNECT")
                 {
-                    break;
+                    info!("Rcvd: '{}'", resp_str.trim());
+
+                    if resp_str.contains("\nERROR\r\n") {
+                        return Err(ModemError::AtError);
+                    }
+                    return Ok(total_read);
                 }
             }
-            Ok(_) => {
-                // No data available
-                Timer::after_millis(50).await;
-            }
-            Err(e) => {
-                error!("Read error: {:?}", e);
-                break;
-            }
+            Ok(Err(e)) => return Err(e.into()),
+            _ => { /* Timeout on this chunk, continue looping */ }
         }
-        attempts += 1;
-        Timer::after_millis(50).await;
     }
 
-    if total_read > 0 {
-        let resp_str = core::str::from_utf8(&response[..total_read]).unwrap_or("");
-        info!("Final response: '{}'", resp_str.trim());
-    } else {
-        warn!("No response received for command: {}", cmd);
-    }
-
-    Ok(total_read)
+    warn!("Command timeout: {}", cmd);
+    Err(ModemError::Timeout)
 }
 
-pub async fn setup_modem(usart: &mut Uart<'static, esp_hal::Async>, apn: &str) {
-    Timer::after_millis(4000).await;
+pub async fn setup_modem(
+    usart: &mut Uart<'static, esp_hal::Async>,
+    apn: &str,
+) -> Result<(), ModemError> {
     let mut buffer = [0u8; 512];
 
-    // Clear any pending startup messages/URCs first
+    // Clear startup URCs
     info!("Clearing modem startup messages...");
-    Timer::after_millis(100).await;
-    let mut cleared_total = 0;
-    while let Ok(Ok(n)) = with_timeout(
-        Duration::from_millis(100),
-        usart.read_async(&mut buffer[..64]),
-    )
-    .await
+    while let Ok(Ok(n)) =
+        with_timeout(Duration::from_millis(200), usart.read_async(&mut buffer)).await
     {
         if n == 0 {
             break;
         }
-        cleared_total += n;
-        let text = core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>");
-        info!("Cleared URC: {}", text.trim());
-        Timer::after_millis(10).await;
     }
-    info!("Cleared {} total bytes of startup messages", cleared_total);
 
-    /*// Test basic AT command first
-    usart.write_all(b"AT\r\n").await.unwrap();
-    Timer::after_millis(500).await;
-    let c = with_timeout(Duration::from_millis(1000), usart.read_async(&mut buffer))
-        .await
-        .unwrap()
-        .unwrap();
-    info!(
-        "AT response: {}",
-        core::str::from_utf8(&buffer[..c]).unwrap_or("<invalid utf8>")
-    );*/
+    // Ping the modem a few times to ensure autobaud syncs up if needed
+    for _ in 0..3 {
+        let _ = send_at_command(usart, "AT", &mut buffer, 1000).await;
+        Timer::after_millis(100).await;
+    }
 
-    // Disable URCs first to prevent interference
-    info!("Disabling URCs...");
-    let _ = send_at_command(usart, "ATE0", &mut buffer).await; // Disable echo
-    let _ = send_at_command(usart, "AT+CREG=0", &mut buffer).await; // Disable network registration URCs
-    let _ = send_at_command(usart, "AT+CGREG=0", &mut buffer).await; // Disable GPRS registration URCs
-    let _ = send_at_command(usart, "AT+CEREG=0", &mut buffer).await; // Disable EPS registration URCs
+    // Disable Echo and URCs
+    send_at_command(usart, "ATE0", &mut buffer, 1000).await?;
+    send_at_command(usart, "AT+CREG=0", &mut buffer, 1000).await?;
+    send_at_command(usart, "AT+CGREG=0", &mut buffer, 1000).await?;
+    send_at_command(usart, "AT+CEREG=0", &mut buffer, 1000).await?;
 
-    let n = send_at_command(usart, "AT+CFUN=0", &mut buffer)
-        .await
-        .unwrap();
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-    info!("Changing baudrate...");
-    let n = send_at_command(usart, "AT+IPR=460800", &mut buffer)
-        .await
-        .unwrap();
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-    info!("Reconfiguring UART to 460800...");
+    // Turn off RF before changing baud rate
+    send_at_command(usart, "AT+CFUN=0", &mut buffer, 5000).await?;
+
+    // Change Baudrate
+    info!("Negotiating 460800 baudrate...");
+    send_at_command(usart, "AT+IPR=460800", &mut buffer, 1000).await?;
+
+    // Switch ESP32 UART config
     let config = UartConfig::default()
         .with_rx(RxConfig::default().with_fifo_full_threshold(30))
         .with_baudrate(460800);
-    //Timer::after_millis(500).await;
+
+    Timer::after_millis(200).await; // Let modem apply the clock change
     usart.apply_config(&config).unwrap();
+    Timer::after_millis(200).await; // Let ESP32 UART settle
 
-    info!("Changed baudrate...");
-    //Timer::after_millis(50).await;
-    Timer::after_millis(500).await;
-    let n = send_at_command(usart, "AT+CFUN=1", &mut buffer)
-        .await
-        .unwrap();
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-    // check sim
-    let n = send_at_command(usart, "AT+CPIN?", &mut buffer)
-        .await
-        .unwrap();
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-    // check signal quality
-    let n = send_at_command(usart, "AT+CSQ", &mut buffer).await.unwrap();
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-
-    // Wait for network registration if not registered
-    let mut retries = 0;
-    loop {
-        let n = send_at_command(usart, "AT+CREG?", &mut buffer)
-            .await
-            .unwrap();
-
-        let response = core::str::from_utf8(&buffer[..n]).unwrap_or("");
-        info!("CREG response: {}", response);
-
-        // Check if registered (0,1 = home network, 0,5 = roaming)
-        if response.contains("+CREG: 0,1") || response.contains("+CREG: 0,5") {
-            info!("Network registered!");
-            break;
-        }
-
-        retries += 1;
-        if retries > 10 {
-            panic!("Failed to register on network after 100 attempts");
-        }
-
-        Timer::after_millis(100).await;
-    }
-    // set apn
-
-    let mut apn_command = heapless::String::<128>::new();
-    write!(&mut apn_command, "AT+CGDCONT=1,\"IP\",\"{}\"", apn).unwrap();
-
-    let n = send_at_command(usart, &apn_command, &mut buffer)
-        .await
-        .unwrap();
-
-    info!(
-        "Read {} bytes: {}",
-        n,
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-
+    // Send a dummy carriage return to clear any framing errors in the modem's buffer
+    let _ = usart.write_async(b"\r\n").await;
     Timer::after_millis(50).await;
 
-    // Drain any remaining bytes from UART before PPP starts
-    let mut drain_buf = [0u8; 64];
-    loop {
-        match embassy_time::with_timeout(
-            embassy_time::Duration::from_millis(100),
-            usart.read_async(&mut drain_buf),
+    // Flush any garbage received during the transition
+    while let Ok(Ok(n)) =
+        with_timeout(Duration::from_millis(100), usart.read_async(&mut buffer)).await
+    {
+        if n == 0 {
+            break;
+        }
+    }
+
+    // Ping the modem to verify 460800 baud is working
+    info!("Verifying new baudrate...");
+    let mut baud_synced = false;
+    for _ in 0..5 {
+        if send_at_command(usart, "AT", &mut buffer, 1000)
+            .await
+            .is_ok()
+        {
+            baud_synced = true;
+            break;
+        }
+        Timer::after_millis(100).await;
+    }
+
+    if !baud_synced {
+        error!("Failed to communicate at 460800 baud. Check wiring/signal integrity!");
+        return Err(ModemError::Timeout);
+    }
+
+    // Turn RF back on
+    send_at_command(usart, "AT+CFUN=1", &mut buffer, 10000).await?;
+
+    // Wait for SIM to be READY (can take a moment after CFUN=1)
+    info!("Checking SIM status...");
+    let mut sim_ready = false;
+    for _ in 0..10 {
+        // Wait up to 10 seconds
+        if let Ok(n) = send_at_command(usart, "AT+CPIN?", &mut buffer, 2000).await {
+            let resp = core::str::from_utf8(&buffer[..n]).unwrap_or("");
+            if resp.contains("+CPIN: READY") {
+                sim_ready = true;
+                break;
+            }
+        }
+        Timer::after_secs(1).await;
+    }
+    if !sim_ready {
+        error!("SIM card not ready");
+        return Err(ModemError::SimNotReady);
+    }
+
+    // Check Signal Quality
+    let _ = send_at_command(usart, "AT+CSQ", &mut buffer, 1000).await?;
+
+    // Wait for PS (Packet Switched / LTE) Network Registration
+    info!("Waiting for LTE network registration...");
+    let mut registered = false;
+    for attempt in 1..=600 {
+        // Wait up to 60 seconds!
+        // Use CEREG for LTE (Cat 1). 0,1 = Home, 0,5 = Roaming
+        if let Ok(n) = send_at_command(usart, "AT+CEREG?", &mut buffer, 2000).await {
+            let resp = core::str::from_utf8(&buffer[..n]).unwrap_or("");
+            if (resp.contains("+CEREG: 0,1") || resp.contains("+CEREG: 0,5"))
+                && !resp.contains("0,11")
+            {
+                // 1,x means URC is enabled, but still registered
+                registered = true;
+                break;
+            }
+        }
+        info!("Registration attempt {}/600...", attempt);
+        Timer::after_millis(100).await; // 0.1 second delay between checks
+    }
+
+    if !registered {
+        error!("Failed to register on LTE network");
+        return Err(ModemError::NetworkTimeout);
+    }
+    info!("Network registered successfully!");
+
+    // Set APN
+    let mut apn_command = heapless::String::<128>::new();
+    write!(&mut apn_command, "AT+CGDCONT=1,\"IP\",\"{}\"", apn).unwrap();
+    send_at_command(usart, &apn_command, &mut buffer, 2000).await?;
+
+    // Drain stale bytes BEFORE dial
+    while let Ok(Ok(n)) =
+        with_timeout(Duration::from_millis(100), usart.read_async(&mut buffer)).await
+    {
+        if n == 0 {
+            break;
+        }
+    }
+    Timer::after_millis(10).await; // Let modem settle before dialing
+    // Dial up
+    info!("Dialing ATD*99***1#...");
+    let t = usart.write_async(b"ATD*99***1#\r\n").await;
+    error!("Dial command sent: {:?}", t);
+
+    // Assuming `wait_for_connect` does the same `with_timeout` logic looking for "CONNECT"
+    // For this example, let's reuse send_at_command logic inline for dial:
+    let mut total_read = 0;
+    let dial_deadline = Instant::now() + Duration::from_secs(30); // Dialing can take time
+    while Instant::now() < dial_deadline {
+        match with_timeout(
+            Duration::from_millis(100),
+            usart.read_async(&mut buffer[total_read..]),
         )
         .await
         {
             Ok(Ok(n)) if n > 0 => {
-                info!("Drained {} stale bytes before PPP", n);
+                total_read += n;
+                let resp = core::str::from_utf8(&buffer[..total_read]).unwrap_or("");
+                if resp.contains("CONNECT") {
+                    info!("PPP CONNECT achieved!");
+                    break; // CRITICAL: Break immediately, do NOT drain more bytes
+                } else if resp.contains("ERROR") || resp.contains("NO CARRIER") {
+                    error!("Dial command failed: {}", resp);
+                    Timer::after_millis(100).await;
+                    return Err(ModemError::AtError);
+                }
             }
-            _ => break,
+            _ => {}
         }
     }
 
-    //dial up - send command without reading response yet
-    usart.write_async(b"ATD*99#\r\n").await.unwrap();
-    info!("Sent dial command, waiting for CONNECT...");
+    // DO NOT DRAIN HERE. The modem has entered data mode.
+    // Draining here will throw away the first PPP LCP config packets.
 
-    // Wait for CONNECT response
-    let n = wait_for_connect(usart, &mut buffer).await.unwrap();
-    info!(
-        "Connect response: {}",
-        core::str::from_utf8(&buffer[..n]).unwrap_or("<invalid utf8>")
-    );
-
-    // Drain any remaining bytes from UART before PPP starts
-    let mut drain_buf = [0u8; 64];
-    loop {
-        match embassy_time::with_timeout(
-            embassy_time::Duration::from_millis(100),
-            usart.read_async(&mut drain_buf),
-        )
-        .await
-        {
-            Ok(Ok(n)) if n > 0 => {
-                info!("Drained {} stale bytes before PPP", n);
-            }
-            _ => break,
-        }
-    }
-
-    info!("Modem ready for PPP, buffer cleared");
+    Ok(())
 }

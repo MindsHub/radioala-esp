@@ -16,14 +16,14 @@ esp-rtos = { version = "0.3.0", features = [
 ] }
 
 defmt = "1.1"
-esp-bootloader-esp-idf = { version = "0.5.0", features = ["defmt", "esp32"] }
+esp-bootloader-esp-idf = { version = "0.5.0", features = ["esp32"] }
 
 embassy-executor = { version = "0.10.0", features = ["defmt"] }
 embassy-time     = { version = "0.5.0", features = ["defmt"] }
-esp-alloc        = { version = "0.10.0", features = ["defmt"] }
+esp-alloc        = { version = "0.10.0", features = [] }
 esp-println      = { version = "0.17.0", features = ["defmt-espflash", "esp32"] }
 
-critical-section = "1.2.0"
+#critical-section = "1.2.0"
 static_cell      = "2.1.1"
 
 embassy-net = { version = "0.9.1", features = [
@@ -34,44 +34,38 @@ embassy-net = { version = "0.9.1", features = [
   "dns"
 ] }
 embedded-io-07 = { version = "0.7", features = [],package = "embedded-io"}
-embedded-io-06 = { version = "0.6", package = "embedded-io" }
+#embedded-io-06 = { version = "0.6", package = "embedded-io" }
 embedded-io-async-07  = { version = "=0.7", features = [], package = "embedded-io-async" }
-embedded-io-async-06  = { version = "=0.6", package = "embedded-io-async" }
-smoltcp = { version = "0.13.0", default-features = false, features = [] }
+#embedded-io-async-06  = { version = "=0.6", package = "embedded-io-async" }
 nanomp3 = "0.1.1"
-embassy-sync = { version = "0.8.0", features = ["defmt"]}
-embassy-net-ppp = {version="0.3.0", features = ["defmt"], optional = true}
+#embassy-sync = { version = "0.8.0", features = ["defmt"]}
+embassy-net-ppp = {version="0.3.0", features = [], optional = true}
 embedded-io-adapters = { version = "0.7" }
 heapless = {version="0.8"}
 embedded-nal-async = "0.9.0"
-esp32 = "=0.40"
-#esp-sync = {version="0.2", features=["esp32"]}
-bbqueue = "0.5.0"
-#const_format = "0.2.35"
-reqwless = {version="0.14.0", default-features = false, features = ["defmt"]}
-#esp-mbedtls = { git = "https://github.com/esp-rs/esp-mbedtls.git",  features = ["esp32"] }
-embassy-futures = "0.1.2"
-esp-radio = {version = "0.18.0", optional = true, features = ["wifi", "unstable", "defmt"]}
-minimq = "0.13.0"
-#log = {version="0.4.29", features = ["release_max_level_off"] }
-#enumset = "1.1.13"
-#num-traits = { version = "0.2.19", default-features = false }
-#esp-backtrace = {version = "0.18.1", features = ["esp32"] }
-embedded-tls = {version = "0.18.0", default-features = false , features = ["rsa"]}
-#hmac = "0.13.0"
-rand_core = "0.6.4"
-der = { version = "0.8.1", features = ["heapless"] }
-#pkcs1 = "0.7.5"
-esp-storage = {version = "0.8.1", features = ["esp32", "defmt", "esp-hal"]}
-embedded-storage = "0.3.1"
-esp-nvs = {version = "0.5.0", features = ["esp32", "defmt",]}
-num-traits = {version = "0.2.19", default-features = false}
-signature = "2.0.0"
-#aead = "0.6.1"
-aes-gcm = {version="0.11.0", features = ["aes"], default-features = false}
-generic-array = "1.4.4"
-chacha20poly1305 = {version="0.10.0", features = ["rand_core"], default-features = false}
 
+
+bbqueue = "0.5.0"
+
+reqwless = {version="0.14.0", default-features = false, features = ["defmt",]}
+
+esp-radio = {version = "0.18.0", optional = true, features = ["wifi", "unstable", "defmt"]}
+
+
+#storage traits
+esp-storage = {version = "0.8.1", features = ["esp32", "esp-hal"]}
+embedded-storage = "0.3.1"
+esp-nvs = {version = "0.5.0", features = ["esp32", "defmt"]}
+
+
+minimq = {version = "0.13.0", optional = true, features=["defmt"]}
+#num-traits = {version = "0.2.19", default-features = false}
+signature = {version = "2.0.0", default-features = false, optional=true}
+generic-array = {version="1.4.4", optional=true}
+chacha20poly1305 = {version="0.10.0", features = [], default-features = false, optional=true}
+embedded-tls = {version = "0.18.0", default-features = false, features=["alloc", "defmt"], optional=true}
+thiserror = {version="2.0.19", default-features = false}
+#der = { version = "0.8.1", features = ["heapless"] }
 [profile.dev]
 # Rust debug is too slow.
 # For debug builds always builds with some optimization
@@ -83,7 +77,7 @@ debug            = 2
 debug-assertions = false
 incremental      = false
 lto              = 'fat'
-opt-level        = 's'
+opt-level        = 3
 overflow-checks  = false
 
 [build-dependencies]
@@ -103,8 +97,7 @@ name = "wifi_test"
 required-features = ["esp-wifi"]
 
 [features]
-default=["esp32", "ppp-modem"]
-#default = ["esp32", "esp-wifi", "ppp-modem"]
+default=["esp32", "ppp-modem", "mqtt", ]
 ppp-modem = ["dep:embassy-net-ppp"]
 esp-wifi = ["esp-radio", "esp-rtos/esp-radio"]
 esp32 = [
@@ -113,3 +106,6 @@ esp32 = [
     "esp-hal/esp32",
     "esp-radio?/esp32",
 ]
+mqtt=["minimq", "signature", "generic-array", "chacha20poly1305", "embedded-tls"]
+additional-defmt = ["esp-storage/defmt", "embassy-net-ppp/defmt", "esp-alloc/defmt", "esp-bootloader-esp-idf/defmt", ]
+shift_levels=[]
