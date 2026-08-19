@@ -34,9 +34,9 @@ impl I2SDataType for i16 {
     #[inline(always)]
     fn from_float(f: f32, volume: u8) -> Self {
         let multiplier = ((1 << (Self::DATA_TYPE.data_bits() - 1 - volume)) - 1) as f32;
-        if f >= 1.0 || f <= -1.0 {
+        /*if f >= 1.0 || f <= -1.0 {
             warn!("clamping audio sample: {}", f);
-        }
+        }*/
         let clamped = f.clamp(-1.0, 1.0);
 
         light_round(clamped * multiplier)
@@ -88,8 +88,10 @@ pub fn i2s_init<DataType: I2SDataType>(
         .with_sample_rate(Rate::from_hz(info.sample_rate))
         .with_data_format(DataType::DATA_TYPE)
         .with_channels(Channels::STEREO);
+
     let tx_builder = I2s::new(i2s0, dma_i2s0, config)
         .unwrap()
+        //.with_mclk(mclk)
         .into_async()
         .i2s_tx;
     let tx = tx_builder
@@ -128,12 +130,15 @@ pub async fn run_webradio<
         decoder: &mut decoder,
     };
 
-    buffer_reader.wait_for_half_full().await;
+    with_timeout(Duration::from_secs(30), buffer_reader.wait_for_half_full()).await.unwrap();
     let r = loop {
         let x = buffer_reader.audio_decode(&mut pcm).await;
         match x {
             Ok(frame) => break frame,
             Err(e) => {
+                if buffer_reader.size() < 512 {
+                    panic!("invalid data in buffer, not enough to decode first frame");
+                }
                 warn!("Error decoding initial MP3 frame: {:?}", e);
                 Timer::after_millis(1).await;
             }
@@ -168,10 +173,10 @@ pub async fn run_webradio<
                 error!("Error decoding MP3 frame: {:?}", e);
                 // After many consecutive errors, wait for buffer to fill again
                 // This handles reconnection scenarios where the buffer starves
-                if error_count > 500 {
+                if error_count > 10000 {
                     panic!("Too many decoding errors, stopping playback.");
                 }
-                Timer::after_millis(10).await;
+                Timer::after_millis(1).await;
 
                 continue;
             }
@@ -180,7 +185,7 @@ pub async fn run_webradio<
 
         //IO THINGS
         decoded += 1;
-        if decoded % 100 == 0 {
+        if decoded % 200 == 0 {
             let buffer = buffer_reader
                 .buffer
                 .split_read()
@@ -188,9 +193,9 @@ pub async fn run_webradio<
                 .unwrap_or(0);
             #[cfg(feature = "shift_levels")]
             {
-                if buffer < 2048 * 3 {
+                if buffer < (SIZE * 6)/8 {
                     frequency_state.update(FrequencyState::TooLow, frame.sample_rate);
-                } else if buffer > SIZE - 2048 * 3 {
+                } else if buffer > (SIZE * 7)/8{
                     frequency_state.update(FrequencyState::TooHigh, frame.sample_rate);
                 } else {
                     frequency_state.update(FrequencyState::Good, frame.sample_rate);
@@ -200,9 +205,9 @@ pub async fn run_webradio<
                 / frame.sample_rate as i64
                 - start.elapsed().as_millis() as i64;
 
-            if late < -1000 {
+            /*if late < -1000 {
                 panic!("too late");
-            }
+            }*/
             info!(
                 "decoded:{} elapsed:{} {}ksamples/s late {}ms, bytes in buff: {}",
                 decoded,
@@ -223,7 +228,7 @@ pub async fn run_webradio<
             )
         };
 
-        write_all_to_i2s(raw, &mut audio_sender).await;
+        with_timeout(embassy_time::Duration::from_secs(30), write_all_to_i2s(raw, &mut audio_sender)).await.unwrap();
     }
 }
 
@@ -233,7 +238,7 @@ pub async fn write_all_to_i2s(
 ) {
     let mut written = 0;
     while written < to_send.len() {
-        let available = audio_sender.available().unwrap();
+        let available = audio_sender.available().unwrap_or(0);
         let len = (to_send.len() - written).min(available);
         let len = len - len % 4;
         if len > 8192 {

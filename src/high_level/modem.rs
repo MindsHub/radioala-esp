@@ -26,7 +26,7 @@ impl<const N: usize> BufRead for Modem<N> {
         } else {
             self.start = 0;
             loop {
-                match self.usart.read_async(&mut self.buffer[..]).await {
+                match with_timeout(Duration::from_secs(30), self.usart.read_async(&mut self.buffer[..])).await.unwrap() {
                     Ok(0) => {
                         return Ok(&[]);
                     }
@@ -100,41 +100,6 @@ impl<const N: usize> Modem<N> {
             usart: uart0,
         }
     }
-}
-
-pub async fn wait_for_connect(
-    usart: &mut Uart<'static, esp_hal::Async>,
-    response: &mut [u8],
-) -> Result<usize, esp_hal::uart::IoError> {
-    // Wait for CONNECT response after dial command
-    let mut total_read = 0;
-    let deadline = embassy_time::Instant::now() + embassy_time::Duration::from_secs(30);
-
-    loop {
-        if let Ok(n) = usart.read_async(&mut response[total_read..]).await {
-            if n > 0 {
-                total_read += n;
-                let resp_str = core::str::from_utf8(&response[..total_read]).unwrap_or("");
-                // Check if we got CONNECT response
-                if resp_str.contains("CONNECT") {
-                    break;
-                }
-                if resp_str.contains("NO CARRIER") || resp_str.contains("ERROR") {
-                    warn!("Connection failed: {}", resp_str);
-                    break;
-                }
-            }
-        }
-
-        if embassy_time::Instant::now() > deadline {
-            warn!("Timeout waiting for CONNECT");
-            break;
-        }
-
-        embassy_time::Timer::after_micros(100).await;
-    }
-
-    Ok(total_read)
 }
 
 #[derive(Debug)]

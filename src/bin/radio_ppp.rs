@@ -3,7 +3,7 @@
 
 extern crate alloc;
 
-use esp_hal::peripherals::{DMA_I2S0, GPIO19, GPIO21, GPIO23, I2S0};
+use esp_hal::{clock::ClockConfig, peripherals::{DMA_I2S0, GPIO19, GPIO21, GPIO23, I2S0}};
 use high_level::storage::Memory;
 
 use radioalaesp32::config::{APN, AUDIO_ROLL_BUFF_SIZE, BUFFER_SIZE};
@@ -18,7 +18,7 @@ static STACK_RESOURCES: StaticCell<StackResources<3>> = StaticCell::new();
 static PPP_STATE: StaticCell<State<4, 4>> = StaticCell::new();
 
 // Static allocations for TCP client to reduce stack usage
-static TCP_CLIENT_STATE: StaticCell<TcpClientState<1, 1500, 8192>> = StaticCell::new();
+static TCP_CLIENT_STATE: StaticCell<TcpClientState<1, 2048, 16384>> = StaticCell::new();
 static HEADER_BUF: StaticCell<[u8; 1024]> = StaticCell::new();
 #[cfg(feature = "mqtt")]
 static RX_TLS_TCP_BUFFER: StaticCell<[u8; TCP_BUFF_SIZE]> = StaticCell::new();
@@ -28,8 +28,12 @@ static TX_TLS_TCP_BUFFER: StaticCell<[u8; TCP_BUFF_SIZE]> = StaticCell::new();
 esp_bootloader_esp_idf::esp_app_desc!();
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
-    let config = HALConfig::default().with_cpu_clock(CpuClock::max());
+    let clock_config: ClockConfig = CpuClock::max().into();
+
+    let config = HALConfig::default().with_cpu_clock(clock_config);
+    
     let peripherals = esp_hal::init(config);
+
     let (writer, reader) = COMUNICATION_CHANNEL.try_split().unwrap();
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
     let timer0 = TimerGroup::new(peripherals.TIMG0);
@@ -51,6 +55,30 @@ async fn main(spawner: Spawner) {
         reader,
     );
 
+    
+
+    info!("setting up modem...");
+    let modem = Modem::<512>::new(
+        peripherals.GPIO26,
+        peripherals.GPIO27,
+        peripherals.GPIO4,
+        peripherals.UART1,
+        APN,
+    )
+    .await;
+    info!("Modem setup complete");
+    Timer::after_millis(1).await;
+
+    let state = PPP_STATE.init(State::<4, 4>::new());
+    let (device, runner) = new_PPP_driver(state);
+    let (stack, net_runner) = new_network_stack(
+        device,
+        StackConfig::default(),
+        STACK_RESOURCES.init(StackResources::new()),
+        17,
+    );
+
+    info!("Spawning audio task on second core");
     // Start second core for audio decoding
     static APP_CORE_STACK: StaticCell<CpuStack<32000>> = StaticCell::new();
     let app_core_stack = APP_CORE_STACK.init(CpuStack::new());
@@ -78,28 +106,6 @@ async fn main(spawner: Spawner) {
             });
         },
     );
-
-    info!("setting up modem...");
-    let modem = Modem::<512>::new(
-        peripherals.GPIO26,
-        peripherals.GPIO27,
-        peripherals.GPIO4,
-        peripherals.UART1,
-        APN,
-    )
-    .await;
-    info!("Modem setup complete");
-    Timer::after_millis(1).await;
-
-    let state = PPP_STATE.init(State::<4, 4>::new());
-    let (device, runner) = new_PPP_driver(state);
-    let (stack, net_runner) = new_network_stack(
-        device,
-        StackConfig::default(),
-        STACK_RESOURCES.init(StackResources::new()),
-        17,
-    );
-
     info!("spawning network tasks on main core");
     spawner.spawn(net_task(net_runner).unwrap());
     spawner.spawn(ppp_runner_task(stack, runner, modem).unwrap());
@@ -163,37 +169,42 @@ async fn net_task(mut runner: NetworkRunner<'static, PPPDevice<'static>>) -> ! {
 }
 
 #[embassy_executor::task]
-async fn ppp_runner_task(stack: Stack<'static>, mut runner: PPPRunner<'static>, modem: Modem<512>) {
-    let cfg = PPPConfig {
-        username: b"",
-        password: b"",
-    };
-    info!("Starting PPP runner...");
-    let on_ipv4 = |ipv4: Ipv4Status| {
-        info!("=== PPP config callback invoked! ===");
-        let Some(addr) = ipv4.address else {
-            warn!("PPP did not provide an IP address.");
-            return;
+async fn ppp_runner_task(stack: Stack<'static>, mut runner: PPPRunner<'static>, mut modem: Modem<512>) {
+    let mut count =0;
+    while count<10{
+        let cfg = PPPConfig {
+            username: b"",
+            password: b"",
         };
+        info!("Starting PPP runner...");
+        let on_ipv4 = |ipv4: Ipv4Status| {
+            info!("=== PPP config callback invoked! ===");
+            let Some(addr) = ipv4.address else {
+                warn!("PPP did not provide an IP address.");
+                return;
+            };
 
-        info!("PPP provided IP: {:?}", addr);
-        let mut dns_servers = Vec::<Ipv4Addr, 3>::new();
-        for s in ipv4.dns_servers.iter().flatten() {
-            info!("DNS server: {:?}", s);
-            let _ = dns_servers.push(*s);
-        }
-        // don't do much, it is possible to analyze DNS and more, but it is better to use the provided ones.
-        let config = ConfigV4::Static(StaticConfigV4 {
-            address: Ipv4Cidr::new(addr, 0),
-            gateway: None,
-            dns_servers: dns_servers.into_iter().collect(),
-        });
-        stack.set_config_v4(config);
-        info!("=== IPv4 config set! ===");
-    };
-    let result = runner.run(modem, cfg, on_ipv4).await;
+            info!("PPP provided IP: {:?}", addr);
+            let mut dns_servers = Vec::<Ipv4Addr, 3>::new();
+            for s in ipv4.dns_servers.iter().flatten() {
+                info!("DNS server: {:?}", s);
+                let _ = dns_servers.push(*s);
+            }
+            // don't do much, it is possible to analyze DNS and more, but it is better to use the provided ones.
+            let config = ConfigV4::Static(StaticConfigV4 {
+                address: Ipv4Cidr::new(addr, 0),
+                gateway: None,
+                dns_servers: dns_servers.into_iter().collect(),
+            });
+            stack.set_config_v4(config);
+            info!("=== IPv4 config set! ===");
+        };
+        let _ = runner.run(&mut modem, cfg, on_ipv4).await.unwrap_err();
 
-    panic!("PPP runner exited with result: {:?}", result);
+        error!("PPP runner restart");
+        Timer::after_secs(5).await;
+        count+=1;
+    }
 }
 
 #[cfg(feature = "mqtt")]

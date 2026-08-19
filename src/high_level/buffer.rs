@@ -17,6 +17,7 @@ pub enum Error {
 }
 
 impl<'a, const RESERVE: usize, const SIZE: usize> Reader<'a, RESERVE, SIZE> {
+    /// it must be awaited with a timeout, as it may never complete if the buffer is not filled
     pub async fn wait_for_half_full(&mut self) {
         loop {
             let amount = {

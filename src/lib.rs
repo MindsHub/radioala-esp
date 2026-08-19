@@ -23,7 +23,7 @@ pub async fn tcp_handler<
 ) -> ! {
     let dns_socket = DnsSocket::new(stack);
     let mut client = TcpClient::new(stack, tcp_state);
-    client.set_timeout(Some(Duration::from_secs(5)));
+    client.set_timeout(Some(Duration::from_secs(1)));
     let mut http_client = reqwless::client::HttpClient::new(&client, &dns_socket);
     info!("Making request to {}", settings.host.as_str());
     let mut s = match http_client.request(GET, settings.host.as_str()).await {
@@ -35,8 +35,10 @@ pub async fn tcp_handler<
         }
     };
 
-    let e = s.send(header_buf).await.unwrap();
-
+    let e = s.send(header_buf).await;
+    info!("Response: {:?}", e);
+    Timer::after_millis(1000).await;
+    let e = e.unwrap();
     let mut body = e.body().reader();
     loop {
         let mut grant = loop {

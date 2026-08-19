@@ -1,5 +1,5 @@
 [target.xtensa-esp32-none-elf]
-runner = "espflash flash --monitor --chip esp32 --log-format defmt --baud 460800 "
+runner = "espflash flash --monitor --chip esp32 --log-format defmt --baud 115200 "
 
 [env]
 DEFMT_LOG="info"
@@ -8,7 +8,7 @@ ESP_PRINTLN_BAUDRATE = "460800"
 [build]
 rustflags = [
   "-C", "link-arg=-nostartfiles",
-  "-Z", "stack-protector=all",
+  "-Z", "stack-protector=strong",
 ]
 
 target = "xtensa-esp32-none-elf"

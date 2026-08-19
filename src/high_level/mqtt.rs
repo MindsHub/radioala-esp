@@ -104,7 +104,7 @@ pub async fn mqtt_task<
         ConfigBuilder::new(Buffers::new(rx, tx))
             .auth(mqtt_user, mqtt_password.as_bytes())?
             .client_id(settings.name.as_str())?
-            .keepalive_interval(30),
+            .keepalive_interval(60),
     );
     let logged_tls = StreamLogger::new(tls_connection);
     // `connect` returns a connection handle that owns the transport and borrows
